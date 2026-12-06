@@ -191,7 +191,7 @@ function Invoke-SentoBarUninstall {
             finally { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) | Out-Null }
         }
     } finally { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) | Out-Null }
-    foreach ($name in @('SentoBar.exe','SentoBar.UI.exe','SentoBar.Core.exe','SentoBar.ico','LumaIsland.exe','BillyNabilaIsland.exe','Uninstall.ps1','LICENSE','LUCIDE-LICENSE.txt','MANROPE-OFL.txt','NAudio-LICENSE.txt','System.Speech-LICENSE.txt','DOTNET-LICENSE.txt','DOTNET-ThirdPartyNotices.txt','ROMAJI-ThirdPartyNotices.txt','LYRICS-LANGUAGE-LICENSE.txt','NATIVE-ThirdPartyNotices.txt','RUST-Library-COPYRIGHT.html')) {
+    foreach ($name in @('SentoBar.exe','SentoBar.UI.exe','SentoBar.Core.exe','SentoBar.ico','LumaIsland.exe','BillyNabilaIsland.exe','Uninstall.ps1','LICENSE','LUCIDE-LICENSE.txt','MANROPE-OFL.txt','NAudio-LICENSE.txt','System.Speech-LICENSE.txt','DOTNET-LICENSE.txt','DOTNET-ThirdPartyNotices.txt','ROMAJI-ThirdPartyNotices.txt','LYRICS-LANGUAGE-LICENSE.txt','WebView2-Notices.txt','NATIVE-ThirdPartyNotices.txt','RUST-Library-COPYRIGHT.html')) {
         $path=Assert-SentoBarOwnedPath (Join-Path $islandTarget $name) $islandTarget
         if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
     }

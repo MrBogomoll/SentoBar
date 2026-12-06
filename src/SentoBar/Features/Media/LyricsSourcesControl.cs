@@ -94,6 +94,10 @@ internal sealed class LyricsSourcesControl : StackPanel
     {
         pending?.Cancel();menu.Children.Clear();Heading(Localization.Text("Lyrics source"));AutomationPropertiesStatus(true);
         Row(Localization.Text("Lyric text"),app.Settings.LyricsTextMode=="Romaji"?Localization.Text("Japanese Romaji"):Localization.Text("Original script"),ShowTextChoices);
+        bool karaoke=app.Settings.LyricsAnimation=="Karaoke";
+        var lines=app.Lyrics.Result.Lines;
+        string karaokeDetail=lines.Any(line=>line.Parts is {Length:>0})?"Word and syllable timing":lines.Length>0?"Line timing only":"Uses word timing when available";
+        Row(Localization.Text("Karaoke"),Localization.Text(karaoke?karaokeDetail:"Off"),ShowDisplayChoices,karaoke);
         menu.Children.Add(new Separator{Margin=new(0,6,0,6)});
         Row(Localization.Text("Automatic"),Localization.Text("All languages"),()=>{popup.IsOpen=false;app.Lyrics.SelectedSource="Automatic";retry();},app.Lyrics.SelectedSource=="Automatic");
         menu.Children.Add(new Separator{Margin=new(0,6,0,6)});
@@ -127,6 +131,20 @@ internal sealed class LyricsSourcesControl : StackPanel
         Row(Localization.Text("Original"),Localization.Text("Keep the original writing"),()=>Choose("Original"),app.Settings.LyricsTextMode=="Original");
         Row(Localization.Text("Japanese Romaji"),Localization.Text("Japanese lyrics in Latin letters · offline"),()=>Choose("Romaji"),app.Settings.LyricsTextMode=="Romaji");
         var note=UI.Text(Localization.Text("Automatic readings may differ for names or creative kanji. Timing stays unchanged."),11,UI.Muted);note.Margin=new(7,8,7,8);menu.Children.Add(note);
+        Row(Localization.Text("Back to sources"),"",ShowSources);
+    }
+    private void ShowDisplayChoices()
+    {
+        menu.Children.Clear();Heading(Localization.Text("Lyrics animation preset"));
+        foreach(var choice in new[]{(Id:"Slide",Label:"Slide · flowing lines",Detail:""),(Id:"Focus",Label:"Focus · soft emphasis",Detail:""),(Id:"Karaoke",Label:"Karaoke",Detail:"Uses word timing when available")})
+        {
+            Row(Localization.Text(choice.Label),Localization.Text(choice.Detail),()=>
+            {
+                app.Settings.LyricsAnimation=choice.Id;
+                app.ChangeSettings();
+                popup.IsOpen=false;
+            },app.Settings.LyricsAnimation==choice.Id);
+        }
         Row(Localization.Text("Back to sources"),"",ShowSources);
     }
     private async Task Fetch(string source)

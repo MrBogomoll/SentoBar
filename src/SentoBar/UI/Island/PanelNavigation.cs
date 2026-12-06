@@ -12,11 +12,14 @@ public sealed partial class OverlayWindow
     private Point? panelDown;
     private bool panelSwiped;
     private static bool PanelGestureBlocked(DependencyObject? source)
-    {for(var node=source;node!=null;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node))if(node is ButtonBase or TextBoxBase or Slider or Thumb or ScrollBar or ComboBox or DurationPicker || node is FrameworkElement f && f.Tag as string is "file-drag" or "media-popover")return true;return false;}
+    {for(var node=source;node!=null;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node))if(node is ButtonBase or TextBoxBase or Slider or Thumb or ScrollBar or ComboBox or DurationPicker or TranslatorBrowser || node is FrameworkElement f && f.Tag as string is "file-drag" or "media-popover")return true;return false;}
     private bool CanPanelSwipe=>expanded && app.Settings.CompactLayout && app.Settings.PanelSwipe && !commandOpen && !assistantOpen;
     internal bool RoutePanelWheel(int delta,bool horizontal,DependencyObject? source,bool? scrollContent=null)
     {
         if(!CanPanelSwipe)return false;
+        // A wheel over an embedded site scrolls the site even when wheel navigation is enabled.
+        for(var node=source;node!=null;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node))
+            if(node is TranslatorBrowser)return false;
         if(!horizontal && (scrollContent??Keyboard.Modifiers.HasFlag(ModifierKeys.Control)))
             return ScrollPanelContent(delta,source);
         int direction=panelWheel.Push(horizontal?delta:-delta,Environment.TickCount64);

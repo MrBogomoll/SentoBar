@@ -166,21 +166,35 @@ internal sealed partial class AssistantSpeechInstall : IDisposable
     }
     private bool wakeModelDownloadFailed;
 
+    private static SpeechAsrModel SentoWakeWeights=>SpeechCatalog.AsrById("small-q5_1");
+    private SpeechAsrModel SentoWakeCopy=>SentoWakeWeights with
+    {
+        SourcePath=Path.Combine(root,"wake",Path.GetFileName(AsrPath(SentoWakeWeights)))
+    };
+    internal static long SentoWakeDownloadBytes=>SentoWakeWeights.DownloadBytes;
+    internal bool HasWakeWeights=>HasAsrWeights(SentoWakeWeights) || HasWakeModelCopy;
+    internal bool HasWakeModelCopy=>HasAsrWeights(SentoWakeCopy);
+    private volatile bool wakeModelDownloading;
+    internal bool WakeModelDownloading=>wakeModelDownloading;
+
     internal async Task<SpeechAsrModel?> PrepareSentoWakeModel(Action<string> status,CancellationToken token)
     {
-        var model=SpeechCatalog.AsrById("small-q5_1");
+        var model=SentoWakeWeights;
         if(HasAsrWeights(model))return model;
 
         // Keep the wake download separate from the model picker, which can install the same weights concurrently.
-        var wakeModel=model with {SourcePath=Path.Combine(root,"wake",Path.GetFileName(AsrPath(model)))};
+        var wakeModel=SentoWakeCopy;
         if(HasAsrWeights(wakeModel))return wakeModel;
         if(wakeModelDownloadFailed)return null;
 
-        status(Localization.Format("Downloading the lightweight wake model ({0} MB)…",model.DownloadBytes/1024/1024));
+        wakeModelDownloading=true;
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
         try
         {
+            status(Localization.Format("Downloading the lightweight wake model ({0})…",StorageSize(SentoWakeDownloadBytes)));
+            ValidateRemoval(wakeModel.SourcePath);
+            ValidateRemoval(wakeModel.SourcePath+".partial");
             await Download(wakeModel.Asset,wakeModel.SourcePath,wakeModel.Name,deadline.Token,showProgress:false);
             return wakeModel;
         }
@@ -191,6 +205,7 @@ internal sealed partial class AssistantSpeechInstall : IDisposable
             wakeModelDownloadFailed=true;
             return null;
         }
+        finally{wakeModelDownloading=false;}
     }
 
     private async Task Download(SpeechAsset asset,string target,string title,CancellationToken token,bool showProgress=true)

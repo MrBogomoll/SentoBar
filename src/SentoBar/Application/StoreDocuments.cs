@@ -178,7 +178,9 @@ public sealed partial class Store
         }
     }
 
-    private void SaveDocument<T>(string name,T value)
+    internal void SaveAfterClipboardClear(ProductivityData data)=>SaveDocument("productivity",data,clearClipboardBackups:true);
+
+    private void SaveDocument<T>(string name,T value,bool clearClipboardBackups=false)
     {
         string file=DocumentPath(name),schema=Path.Combine(DirectoryPath,name+SchemaSidecarSuffix);
         lock(DocumentGate)
@@ -206,7 +208,13 @@ public sealed partial class Store
                 if(next is not (JsonObject or JsonArray))throw new StoreDocumentException(DiagnosticCode.InvalidDocument);
                 if(previous!=null && known!=null)next=PreserveUnknown(previous,next,known);
                 byte[] bytes=Encode(next);
-                if(original!=null && metadata.Version==0)PreserveMigrationOriginal(file,original);
+                if(clearClipboardBackups)ScrubClipboardBackups(file);
+                if(original!=null && metadata.Version==0)
+                {
+                    // Never write the removed clipboard text into the migration copy.
+                    byte[] migration=clearClipboardBackups?Encode(WithoutClipboardHistory(ParsePayload(original))):original;
+                    PreserveMigrationOriginal(file,migration);
+                }
 
                 // Write-ahead version barrier. Future implementations MUST publish their target version
                 // here BEFORE changing the payload; older readers then fail closed even after a crash.
@@ -217,7 +225,7 @@ public sealed partial class Store
                 metadata.Metadata.Remove("PendingSchemaVersion");
                 byte[] committedMetadata=Encode(metadata.Metadata,64*1024);
                 AtomicWrite(schema,pendingMetadata);
-                AtomicWrite(file,bytes);
+                AtomicWrite(file,bytes,keepPrevious:!clearClipboardBackups);
                 // Payload publication is the caller's commit boundary (including staged credentials).
                 // A pending=current barrier remains readable and can be finalized by a later Save.
                 documentStates[name]=StoreDocumentState.Current;
@@ -300,7 +308,27 @@ public sealed partial class Store
         catch(Exception ex) when(IsDocumentFailure(ex)){/* The untouched original remains the recovery source. */}
     }
 
-    private static void AtomicWrite(string file,byte[] bytes)
+    private static JsonObject WithoutClipboardHistory(JsonNode payload)
+    {
+        if(payload is not JsonObject document)throw new StoreDocumentException(DiagnosticCode.InvalidDocument);
+        document[nameof(ProductivityData.Clips)]=new JsonArray();
+        return document;
+    }
+
+    private static void ScrubClipboardBackups(string documentPath)
+    {
+        foreach(string suffix in new[]{".last-good.bak",".migration-v0.bak",".backup-original"})
+        {
+            string backup=documentPath+suffix;
+            if(!Exists(backup))continue;
+            // Exclude the retained clip list only. Backed-up notes, tasks, shelf
+            // items and unknown fields belong to the existing recovery copy.
+            var document=WithoutClipboardHistory(ParsePayload(ReadBounded(backup)));
+            AtomicWrite(backup,Encode(document),keepPrevious:false);
+        }
+    }
+
+    private static void AtomicWrite(string file,byte[] bytes,bool keepPrevious=true)
     {
         string temp=file+".tmp-"+Guid.NewGuid().ToString("N");
         try
@@ -309,9 +337,9 @@ public sealed partial class Store
             {stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
             if(Exists(file))
             {
-                string backup=file+".last-good.bak";
-                _=Exists(backup);
-                // Atomic replacement also retains the last validated payload; never delete the live file first.
+                string? backup=keepPrevious?file+".last-good.bak":null;
+                if(backup!=null)_=Exists(backup);
+                // Never remove the live payload before its atomic replacement.
                 File.Replace(temp,file,backup,true);
             }
             else File.Move(temp,file);

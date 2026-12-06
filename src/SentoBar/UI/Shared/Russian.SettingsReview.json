@@ -1,0 +1,17 @@
+{
+  "Advanced layout": "Дополнительно · Раскладка",
+  "Tabbed layout": "Панель с вкладками",
+  "Open layout settings": "Открыть настройки раскладки",
+  "The all-widgets layout has no tab swiping or normal hover preview.": "Раскладка со всеми виджетами отключает перелистывание вкладок и обычное открытие мини-панели при наведении.",
+  "Turn this off to show all widget cards together. Swipe to switch tabs and normal hover preview require the tabbed layout.": "Выключите, чтобы увидеть все виджеты на одной панели. Перелистывание и открытие мини-панели при наведении работают с вкладками.",
+  "Enable the tabbed layout to fit panel height to each widget.": "Включите раскладку с вкладками, чтобы высота панели подстраивалась под виджет.",
+  "Open animation settings": "Перейти к настройкам анимации",
+  "Enter a number from {0} to {1}.": "Введите число от {0} до {1}.",
+  "Includes appearance, layout, widgets, gestures and the selected custom picture. Windows wallpaper, notes, shortcuts and startup settings are excluded.": "В файл входят оформление, раскладка, виджеты, жесты и выбранная картинка фона. Обои Windows, заметки, ярлыки и автозапуск остаются на этом компьютере.",
+  "Could not export layout. {0}": "Не удалось экспортировать раскладку. {0}",
+  "The layout background picture is invalid.": "В файле раскладки повреждено фоновое изображение.",
+  "Delete saved background picture": "Удалить сохранённый фон",
+  "Delete the picture saved by SentoBar? The original file stays on your device.": "Удалить копию картинки из SentoBar? Исходный файл останется на устройстве.",
+  "Could not change the saved background picture.": "Не удалось изменить сохранённый фон.",
+  "Could not undo this change. Try again.": "Не удалось отменить изменение. Попробуйте ещё раз."
+}

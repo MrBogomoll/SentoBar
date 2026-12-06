@@ -137,6 +137,18 @@ public sealed class CalendarService
         store.Save("calendar",next);
         events=next; Changed?.Invoke(); return entry;
     }
+    public CalendarEvent Update(string id,string title,DateTimeOffset start,DateTimeOffset end,string meetingUrl)
+    {
+        int position=events.FindIndex(item=>item.Id==id);
+        if(position<0)throw new InvalidOperationException(Localization.Text("This event is no longer available."));
+        var entry=Create(title,start,end,meetingUrl,id);
+        var next=new List<CalendarEvent>(events);
+        next[position]=entry;
+        store.Save("calendar",next);
+        events=next;
+        Changed?.Invoke();
+        return entry;
+    }
     public void Remove(string id)
     {
         var next=events.Where(item=>item.Id!=id).ToList();

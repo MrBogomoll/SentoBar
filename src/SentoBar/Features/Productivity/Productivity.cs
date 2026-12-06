@@ -74,8 +74,8 @@ public sealed class ProductivityData
     public List<ClipItem> Clips { get; set; } = new();
 }
 
-/// <summary>UI-thread service. Clipboard capture is opt-in on each process start and notification-driven.</summary>
-public sealed class ProductivityService : IDisposable
+/// <summary>UI-thread service. Clipboard capture is notification-driven and uses the saved opt-in.</summary>
+public sealed partial class ProductivityService : IDisposable
 {
     public const int MaxSavedNotes=100;
     public const int MaxNoteTitleLength=160;
@@ -145,13 +145,17 @@ public sealed class ProductivityService : IDisposable
         if(!store.LoadedFallback("productivity"))PurgeOrphanImages();
     }
 
-    public bool Save()
+    public bool Save()=>Save(clearClipboardBackups:false);
+
+    private bool Save(bool clearClipboardBackups)
     {
         if(_disposed)return false;
         try
         {
             Normalize();
-            _store.Save("productivity",new ProductivityData{Note=_note,NoteTitle=_noteTitle,Notes=Notes,Tasks=Tasks,Shelf=Shelf,Clips=Clips});
+            var data=new ProductivityData{Note=_note,NoteTitle=_noteTitle,Notes=Notes,Tasks=Tasks,Shelf=Shelf,Clips=Clips};
+            if(clearClipboardBackups)_store.SaveAfterClipboardClear(data);
+            else _store.Save("productivity",data);
             persistedDraft=(_note,_noteTitle);LastError=null;return true;
         }
         catch(Exception ex) { ReportError(ex); return false; }
@@ -268,8 +272,8 @@ public sealed class ProductivityService : IDisposable
         }
         if(!enabled)
         {
-            if(clipboardConfigured && !ClipboardEnabled && !_paused && Clips.Count==0)return;
-            DetachListener(); ClipboardEnabled=false; _paused=false; ClearClips();clipboardConfigured=true; Changed?.Invoke(); return;
+            if(clipboardConfigured && !ClipboardEnabled && !_paused)return;
+            DetachListener(); ClipboardEnabled=false; _paused=false; clipboardConfigured=true; Changed?.Invoke(); return;
         }
         if(ClipboardEnabled)return;
         try
@@ -289,7 +293,7 @@ public sealed class ProductivityService : IDisposable
 
     public bool TryCopyClip(ClipItem item,string? textVariant=null)
     {
-        if(_disposed || !_nativeClipboard || !ClipboardEnabled || item==null)return false;
+        if(_disposed || !_nativeClipboard || item==null)return false;
         var clip=Clips.FirstOrDefault(c=>c.Id==item.Id);
         if(clip==null)return false;
         try
@@ -317,7 +321,7 @@ public sealed class ProductivityService : IDisposable
 
     public BitmapSource? LoadClipImage(ClipItem item,int decodeWidth=0)
     {
-        if(_disposed || !ClipboardEnabled || item==null)return null;
+        if(_disposed || item==null)return null;
         var clip=Clips.FirstOrDefault(c=>c.Id==item.Id && c.Kind=="image");
         if(clip==null || !ValidImageFile(clip.ImagePath))return null;
         try
@@ -364,10 +368,10 @@ public sealed class ProductivityService : IDisposable
         if(clip==null)return;
         ChangeClips(()=>Clips.Remove(clip));
     }
-    public void ClearClips()
+    public bool ClearClips()
     {
-        if(_disposed)return;
-        if(ChangeClips(Clips.Clear))PurgeOrphanImages();
+        if(_disposed)return false;
+        return ChangeClips(Clips.Clear,clearClipboardBackups:true);
     }
 
     internal bool IngestText(string? text)
@@ -436,12 +440,12 @@ public sealed class ProductivityService : IDisposable
     }
 
     private void Touch(ClipItem item)=>ChangeClips(()=>item.Timestamp=DateTimeOffset.UtcNow);
-    private bool ChangeClips(Action change)
+    private bool ChangeClips(Action change,bool clearClipboardBackups=false)
     {
         if(_store.LoadedFallback("productivity"))return false;
         var previous=Clips.Select(clip=>(Clip:clip,clip.Timestamp,clip.Pinned)).ToArray();
         change();
-        if(!Save())
+        if(!Save(clearClipboardBackups))
         {
             Clips.Clear();
             foreach(var entry in previous)
@@ -450,6 +454,13 @@ public sealed class ProductivityService : IDisposable
                 Clips.Add(entry.Clip);
             }
             return false;
+        }
+        if(clearClipboardBackups)
+        {
+            thumbnails.Clear();
+            bool removedImages=PurgeOrphanImages();
+            Changed?.Invoke();
+            return removedImages;
         }
         // Commit metadata before removing an image, including images evicted by the history limit.
         var retained=Clips.Where(c=>c.Kind=="image").Select(c=>c.ImagePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -555,22 +566,39 @@ public sealed class ProductivityService : IDisposable
         }
         catch(Exception ex) { ReportError(ex); return false; }
     }
-    private void DeleteImage(string? path)
+    private bool DeleteImage(string? path)
     {
-        if(!ConfinedImage(path))return;
-        try { File.Delete(path!); _imageHashes.Remove(path!); _validatedImages.Remove(path!); }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { ReportError(ex); }
-    }
-    private void PurgeOrphanImages()
-    {
-        if(!Directory.Exists(_cache))return;
+        if(!ConfinedImage(path))return true;
         try
         {
-            if((File.GetAttributes(_cache)&FileAttributes.ReparsePoint)!=0)return;
-            var retained=Clips.Where(c=>c.Kind=="image").Select(c=>c.ImagePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach(var path in Directory.EnumerateFiles(_cache,"*.png"))if(!retained.Contains(path))DeleteImage(path);
+            File.Delete(path!);
+            _imageHashes.Remove(path!);
+            _validatedImages.Remove(path!);
+            return true;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { ReportError(ex); }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            ReportError(ex);
+            return false;
+        }
+    }
+    private bool PurgeOrphanImages()
+    {
+        if(!Directory.Exists(_cache))return true;
+        try
+        {
+            if((File.GetAttributes(_cache)&FileAttributes.ReparsePoint)!=0)return false;
+            var retained=Clips.Where(c=>c.Kind=="image").Select(c=>c.ImagePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool deleted=true;
+            foreach(var path in Directory.EnumerateFiles(_cache,"*.png"))
+                if(!retained.Contains(path))deleted&=DeleteImage(path);
+            return deleted;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            ReportError(ex);
+            return false;
+        }
     }
     private void DetachListener()
     {

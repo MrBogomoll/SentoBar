@@ -74,6 +74,7 @@ internal sealed class AssistantVoiceView : UserControl
     private async System.Threading.Tasks.Task Toggle()
     {
         if(ai.VoiceActive){await ai.EndVoice();return;}
+        if(!ai.Options.VoiceInputEnabled){app.ShowVoiceSettings();return;}
         if(ai.VoiceNeedsChat){app.ShowAssistantChatSettings();return;}
         if(!ai.Options.Enabled || !ai.Setup.Voice.Configured){app.ShowVoiceSettings();return;}
         await ai.StartVoice();
@@ -84,7 +85,7 @@ internal sealed class AssistantVoiceView : UserControl
         AssistantControls.SetActionText(primary,ai.VoiceAction);
         primary.IsEnabled=ai.VoiceActive || !ai.Busy && !ai.Speech.Busy && !ai.SpeechCheckBusy;
         AssistantControls.RefreshConnection(connection,ai,true);
-        privacy.Text=ai.Options.WakeWord.Enabled?ai.WakeStatus:ai.VoiceActive?
+        privacy.Text=!ai.Options.VoiceInputEnabled?"":ai.Options.WakeWord.Enabled?ai.WakeStatus:ai.VoiceActive?
             Localization.Text("End conversation turns off the microphone."):
             Localization.Text("Your microphone stays off until you start.");
         Accessibility.Announce(phase,ai.WakeListening?Localization.Format("Waiting for “{0}”",ai.Options.WakeWord.Phrase):

@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,6 +16,7 @@ internal sealed class DockPositionEditor : UserControl
     private readonly Slider horizontal=new(){Minimum=0,Maximum=100,TickFrequency=.1,IsSnapToTickEnabled=true},vertical=new();
     private readonly TextBox x=UI.Input("Horizontal position percent",""),y=UI.Input("Vertical dock position","");
     private readonly TextBlock verticalLabel=UI.Caption("",11,UI.Muted);
+    private readonly TextBlock numberError=UI.Caption("",11);
     private bool syncing,dragging;
     internal DockPositionEditor(App app,Action save)
     {
@@ -28,7 +28,19 @@ internal sealed class DockPositionEditor : UserControl
         Field("Horizontal position",horizontal,x,UI.Caption("Horizontal · %",11,UI.Muted));Field("Vertical dock position",vertical,y,verticalLabel);
         horizontal.ValueChanged+=(_,_)=>{if(syncing)return;app.Settings.Horizontal=horizontal.Value;Changed();};
         vertical.ValueChanged+=(_,_)=>{if(syncing)return;if(app.Settings.DockEdge is "Left" or "Right")app.Settings.DockVertical=vertical.Value;else if(app.Settings.DockEdge=="Bottom")app.Settings.DockInset=vertical.Value;else app.Settings.Top=vertical.Value;Changed();};
-        void Commit(TextBox input,Slider slider){if(double.TryParse(input.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var value))slider.Value=Math.Clamp(value,slider.Minimum,slider.Maximum);Sync();}
+        p.Children.Add(numberError);
+        Accessibility.Live(numberError);
+        void Commit(TextBox input,Slider slider)
+        {
+            bool valid=SettingsWindow.TrySettingNumber(input.Text,out var value);
+            if(valid)slider.Value=Math.Clamp(value,slider.Minimum,slider.Maximum);
+            Sync();
+            UI.SetStatusForeground(numberError,!valid);
+            Accessibility.Announce(numberError,valid?"":Localization.Format("Enter a number from {0} to {1}.",
+                SettingsWindow.FormatSettingNumber(slider.Minimum),SettingsWindow.FormatSettingNumber(slider.Maximum)));
+            numberError.Visibility=valid?Visibility.Collapsed:Visibility.Visible;
+        }
+        numberError.Visibility=Visibility.Collapsed;
         x.LostKeyboardFocus+=(_,_)=>Commit(x,horizontal);y.LostKeyboardFocus+=(_,_)=>Commit(y,vertical);x.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){Commit(x,horizontal);e.Handled=true;}};y.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){Commit(y,vertical);e.Handled=true;}};
         map.SizeChanged+=(_,_)=>Draw();map.MouseLeftButtonDown+=(_,e)=>{dragging=true;map.CaptureMouse();Drag(e.GetPosition(map));e.Handled=true;};map.MouseMove+=(_,e)=>{if(dragging && e.LeftButton==MouseButtonState.Pressed)Drag(e.GetPosition(map));};map.MouseLeftButtonUp+=(_,_)=>{dragging=false;map.ReleaseMouseCapture();};map.LostMouseCapture+=(_,_)=>dragging=false;
         map.Cursor=Cursors.SizeAll;map.ToolTip=Localization.Text("Drag the dock marker. Center guides snap within 1%. Values are Windows layout pixels (DIPs).");
@@ -38,8 +50,8 @@ internal sealed class DockPositionEditor : UserControl
     private void Sync()
     {
         syncing=true;var s=app.Settings;var screen=Native.ChooseScreen(s);double scale=Native.Scale(screen),height=screen.WorkingArea.Height/scale;
-        horizontal.Value=s.Horizontal;x.Text=s.Horizontal.ToString("0.0",CultureInfo.InvariantCulture);
-        bool side=s.DockEdge is "Left" or "Right",bottom=s.DockEdge=="Bottom";vertical.Minimum=0;vertical.Maximum=side?100:bottom?200:Math.Min(3000,Math.Max(0,height-s.Height));vertical.TickFrequency=side?.1:1;vertical.IsSnapToTickEnabled=true;vertical.Value=side?s.DockVertical:bottom?s.DockInset:s.Top;y.Text=vertical.Value.ToString("0.#",CultureInfo.InvariantCulture);verticalLabel.Text=Localization.Text(side?"Vertical · %":bottom?"Bottom inset · px":"Top offset · px");
+        horizontal.Value=s.Horizontal;x.Text=SettingsWindow.FormatSettingNumber(s.Horizontal,"0.0");
+        bool side=s.DockEdge is "Left" or "Right",bottom=s.DockEdge=="Bottom";vertical.Minimum=0;vertical.Maximum=side?100:bottom?200:Math.Min(3000,Math.Max(0,height-s.Height));vertical.TickFrequency=side?.1:1;vertical.IsSnapToTickEnabled=true;vertical.Value=side?s.DockVertical:bottom?s.DockInset:s.Top;y.Text=SettingsWindow.FormatSettingNumber(vertical.Value,"0.#");verticalLabel.Text=Localization.Text(side?"Vertical · %":bottom?"Bottom inset · px":"Top offset · px");
         vertical.IsEnabled=!(s.Preset=="Mac" && s.DockEdge=="Top");
         double left=(screen.WorkingArea.Width/scale-s.Width)*s.Horizontal/100,top=side?(height-s.Height)*s.DockVertical/100:bottom?height-s.Height-s.DockInset:s.Top;
         if(side)left=s.DockEdge=="Left"?s.DockInset:screen.WorkingArea.Width/scale-s.Width-s.DockInset;

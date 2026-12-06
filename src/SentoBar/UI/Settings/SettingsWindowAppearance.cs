@@ -23,15 +23,10 @@ public sealed partial class SettingsWindow
     internal void ApplyWindowAppearance()
     {
         var s=app.Settings;s.NormalizeWindowTheme();
-        string key=$"{s.WindowTheme}/{s.WindowGlass}/{s.WindowEffects}/{s.WindowLargeCorners}/{s.WindowCompact}/{s.WindowHoverAccents}/{Accessibility.HighContrast}";
+        string key=$"{s.WindowTheme}/{s.WindowGlass}/{s.WindowEffects}/{s.WindowLargeCorners}/{s.WindowHoverAccents}/{Accessibility.HighContrast}";
         if(key==appearanceKey)return;appearanceKey=key;
         var palette=SettingsPalette.Create(s);foreach(var resource in palette.Keys)windowPalette[resource]=palette[resource];
         if(windowFrame!=null)windowFrame.CornerRadius=new(WindowState==WindowState.Maximized?0:s.WindowLargeCorners?28:12);
-        foreach(var entry in navigationButtons.Values)
-        {
-            entry.MinHeight=s.WindowCompact?34:46;
-            entry.Padding=s.WindowCompact?new(14,7,14,7):new(16,11,16,11);
-        }
         foreach(var entry in themeChoices)
         {
             bool selected=entry.Id==s.WindowTheme;
@@ -68,19 +63,15 @@ public sealed partial class SettingsWindow
             var button=UI.CaptionButton(light?"Light theme":"Dark theme",()=>{app.Settings.WindowTheme=id;ApplyWindowAppearance();Save();});
             button.Content=frame;button.Padding=new(0);button.Margin=new(column==0?0:6,0,column==0?6:0,0);button.Background=Brushes.Transparent;button.HorizontalContentAlignment=HorizontalAlignment.Stretch;Grid.SetColumn(button,column++);choices.Children.Add(button);themeChoices.Add((id,button,frame,radio));
         }
-        var hint=UI.Caption("This theme applies to the settings window.",12,SettingsTheme.Quiet);
-        page.Children.Add(Section("Window theme",hint,choices));
+
+        page.Children.Add(Section("Window theme",choices));
         Border Row(string title,string description,FrameworkElement control)
         {
-            var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};var name=UI.Caption(title,13);name.FontWeight=FontWeights.SemiBold;text.Children.Add(name);text.Children.Add(UI.Caption(description,11,SettingsTheme.Quiet));
+            var text=new StackPanel{VerticalAlignment=VerticalAlignment.Center};var name=UI.Caption(title,13);name.FontWeight=FontWeights.SemiBold;text.Children.Add(name);System.Windows.Automation.AutomationProperties.SetHelpText(control,Localization.Text(description));
             var row=SettingRow(text,control,190);row.Margin=new(0);
             var card=new Border{Tag="Window appearance",Child=row,Background=SettingsTheme.Card,BorderBrush=SettingsTheme.LineSoft,BorderThickness=new(1),Margin=new(0,0,0,6)};card.SetResourceReference(Border.CornerRadiusProperty,"SettingsCardRadius");card.SetResourceReference(Border.PaddingProperty,"SettingsRowPadding");return card;
         }
         void Changed(){ApplyWindowAppearance();Save();}
-        var glass=new Slider{Minimum=0,Maximum=100,Value=app.Settings.WindowGlass,TickFrequency=1,IsSnapToTickEnabled=true,Width=135,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,12,0)};UI.LocalizedName(glass,"Transparency and blur");
-        var percent=UI.Text(app.Settings.WindowGlass.ToString("0")+" %",11);percent.VerticalAlignment=VerticalAlignment.Center;
-        glass.ValueChanged+=(_,_)=>{app.Settings.WindowGlass=glass.Value;app.Settings.SettingsMaterial=glass.Value>0?"Native Acrylic":"Solid";percent.Text=glass.Value.ToString("0")+" %";Changed();};
-        page.Children.Add(Row("Transparency and blur","Softness and depth of the window surface.",UI.Row(glass,percent)));
         var corners=new ComboBox{ItemsSource=new[]{Localization.Text("Large corners"),Localization.Text("Small corners")},SelectedIndex=app.Settings.WindowLargeCorners?0:1,Width=156,HorizontalAlignment=HorizontalAlignment.Right};UI.LocalizedName(corners,"Window corners");corners.SelectionChanged+=(_,_)=>{app.Settings.WindowLargeCorners=corners.SelectedIndex==0;Changed();};
         page.Children.Add(Row("Window corners","Corner radius of the window and interface elements.",corners));
         void Toggle(string title,string description,bool initial,Action<bool> set)
@@ -88,7 +79,6 @@ public sealed partial class SettingsWindow
             var toggle=new CheckBox{IsChecked=initial,HorizontalAlignment=HorizontalAlignment.Right,Width=46};var state=UI.Caption(initial?"On":"Off",11);state.Margin=new(12,0,0,0);state.MinWidth=68;UI.LocalizedName(toggle,title);toggle.Click+=(_,_)=>{set(toggle.IsChecked==true);state.Text=Localization.Text(toggle.IsChecked==true?"On":"Off");Changed();};var controls=UI.Row(toggle,state);controls.HorizontalAlignment=HorizontalAlignment.Right;page.Children.Add(Row(title,description,controls));
         }
         Toggle("Interface effects","Soft depth and glass-like surfaces.",app.Settings.WindowEffects,v=>app.Settings.WindowEffects=v);
-        Toggle("Compact mode","Smaller navigation rows and tighter spacing.",app.Settings.WindowCompact,v=>app.Settings.WindowCompact=v);
         Toggle("Show hover accents","Subtle highlights on buttons and menu items.",app.Settings.WindowHoverAccents,v=>app.Settings.WindowHoverAccents=v);
         appearanceKey=null;ApplyWindowAppearance();
     }

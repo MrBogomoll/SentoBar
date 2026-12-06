@@ -71,8 +71,20 @@ internal static class AssistantDiagnostics
             sixLines>oneLine+48 && input.ActualHeight>sixLines && input.ActualHeight<=input.MaxHeight+.5 && inputScroll.ScrollableHeight>0);
         input.Clear();window.UpdateLayout();
         check("Chat composer shrinks after clearing the text",input.ActualHeight<=oneLine+.5);
-        var editorHost=(Grid)input.Parent;
-        var composerLayout=(Grid)editorHost.Parent;
+        var hint=Diagnostics.Descendants(view).OfType<TextBlock>()
+            .Single(label=>label.Text==Localization.Text("Message Sento…"));
+        var hintOrigin=hint.TranslatePoint(new Point(0,0),input);
+        var emptyCaret=input.GetRectFromCharacterIndex(0);
+        check($"Chat hint follows the first input line (hint {hintOrigin.X:F1},{hintOrigin.Y:F1}; caret {emptyCaret.X:F1},{emptyCaret.Y:F1}; scroll padding {inputScroll.Padding})",
+            hint.IsVisible && !emptyCaret.IsEmpty &&
+            Math.Abs(hintOrigin.X-emptyCaret.X)<=.5 && Math.Abs(hintOrigin.Y-emptyCaret.Y)<=.5);
+        input.Text="Проверка";
+        window.UpdateLayout();
+        var typedCaret=input.GetRectFromCharacterIndex(0);
+        check("Typing replaces the hint on the same line",
+            !hint.IsVisible && typedCaret.Location==emptyCaret.Location);
+        input.Clear();window.UpdateLayout();
+        var composerLayout=(Grid)input.Parent;
         var composer=(Border)composerLayout.Parent;
         var point=new Point(composer.ActualWidth-22,input.TranslatePoint(new Point(0,15),composer).Y);
         var hit=composer.InputHitTest(point) as UIElement;

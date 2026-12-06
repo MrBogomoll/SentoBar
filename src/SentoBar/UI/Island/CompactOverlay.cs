@@ -13,6 +13,7 @@ namespace SentoBar;
 public sealed partial class OverlayWindow
 {
     private bool peeking;
+    private TranslatorView? translatorView;
     private string activePage="media";
     private readonly Dictionary<string,FrameworkElement> compactPages=new();
     private readonly Dictionary<string,Button> compactTabs=new();
@@ -261,6 +262,13 @@ public sealed partial class OverlayWindow
         }
         if(page=="voice")return new AssistantVoiceView(app);
         if(page=="stopwatch")return new StopwatchView(app);
+        if(page=="translator")
+        {
+            translatorView ??= new TranslatorView(app,ResizeToolPanel);
+            if(translatorView.Parent is Panel previous)previous.Children.Remove(translatorView);
+            translatorView.Visibility=Visibility.Visible;
+            return translatorView;
+        }
         if(page is "timer" or "focus")
             return new CountdownView(app,page=="focus");
         if(page=="status")return BuildSystemMonitor();

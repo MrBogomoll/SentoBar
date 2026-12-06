@@ -19,7 +19,7 @@ public sealed partial class SettingsWindow
             var text=new StackPanel();var name=UI.Caption(title,14);name.FontFamily=SettingsTheme.Display;name.FontWeight=FontWeights.Bold;text.Children.Add(name);var hint=UI.Caption(detail,12,UI.Muted);hint.Margin=new(0,3,0,0);text.Children.Add(hint);Grid.SetColumn(text,1);content.Children.Add(text);
             button.Content=content;tiles.Children.Add(button);
         }
-        Tile("Dock colors & shape","Background and shape of the dock.","image","Appearance");
+        Tile("Dock colors, shape & lighting","Background and shape of the dock.","image","Appearance");
         Tile("Dock content","Clock, Sento and music on the dock.","nav-media","ClosedDock");
         Tile("Tabs & controls","Labels, dots, mouse and hover.","mouse","Controls");
         Tile("Settings window","Light or dark theme for this window.","screen","WindowAppearance");

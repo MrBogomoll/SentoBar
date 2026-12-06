@@ -32,7 +32,7 @@ internal sealed partial class AssistantRuntime
     internal AssistantDictationPhase DictationPhase {get;private set;}
     internal string DictationStatus {get;private set;}="";
     internal float DictationLevel {get;private set;}
-    internal bool DictationAvailable=>Options.Enabled && Options.LocalVoice.Enabled;
+    internal bool DictationAvailable=>Options.Enabled && Options.VoiceInputEnabled && Options.LocalVoice.Enabled;
     private bool Dictating=>dictationCancellation!=null;
 
     internal void FinishDictation()=>dictationFinish?.TrySetResult();
@@ -43,7 +43,7 @@ internal sealed partial class AssistantRuntime
         if(disposed || Dictating)return null;
         if(!DictationAvailable)
         {
-            SetDictationStatus("Set up local speech recognition in Voice settings to use dictation.");
+            SetDictationStatus(Options.VoiceInputEnabled?"Set up local speech recognition in Voice settings to use dictation.":VoiceInputOff);
             return null;
         }
         if(Busy || SpeechCheckBusy || Speech.Busy || VoiceConnected || ImportingFiles)

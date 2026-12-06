@@ -177,9 +177,12 @@ internal static class InteractionDiagnostics
                 FindButton(overlay,"View "+kind).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));await Settle();Capture(overlay,"smart-clipboard-"+kind.ToString().ToLowerInvariant());
                 if(kind==SmartClipKind.Link)Check("links retain the original address in clipboard history",Entry(overlay,"Original link").Text.Contains("utm_source=diagnostic") && !Tree(overlay).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Copy cleaned link"));
                 if(kind==SmartClipKind.Color)Check("color details expose canonical HEX and RGB",Tree(overlay).OfType<TextBlock>().Any(t=>t.Text=="#2A6F9B · rgb(42, 111, 155)"));
-                Check("clipboard "+kind+" exposes contextual details",Tree(overlay).OfType<Button>().Any(b=>AutomationProperties.GetName(b)==(kind==SmartClipKind.Image?"Save as PNG…":kind==SmartClipKind.Link?"Copy original":kind==SmartClipKind.Color?"Copy HEX":"Copy plain text")));
+                Check("clipboard "+kind+" exposes contextual details",Tree(overlay).OfType<Button>().Any(b=>AutomationProperties.GetName(b)==(kind==SmartClipKind.Image?"Save as PNG…":kind==SmartClipKind.Link?"Copy original":kind==SmartClipKind.Color?"Copy HEX":"Copy")));
             }
-            p.SetClipboardEnabled(false);await Settle();Check("disabling clipboard clears open content and selected detail",p.Clips.Count==0 && !Tree(overlay).OfType<Button>().Any(b=>AutomationProperties.GetName(b).StartsWith("View ",StringComparison.Ordinal)) && Tree(overlay).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Enable history"));Capture(overlay,"smart-clipboard-disabled");
+            p.SetClipboardEnabled(false);await Settle();
+            Check("disabling clipboard keeps saved entries accessible without capturing new text",p.Clips.Count==4 &&
+                !p.IngestText("Not captured") && Tree(overlay).OfType<Button>().Any(b=>UI.Identity(b)=="Enable clipboard recording"));
+            Capture(overlay,"smart-clipboard-disabled");
             foreach(var window in created.Distinct().Where(w=>Application.Current.Windows.Cast<Window>().Contains(w)).ToArray())window.Close();Check("closed previews release all Updated subscriptions",Subscribers()==0);
         }
         catch(Exception ex){Check("diagnostic suite completed without exception: "+ex,false);app.Store.Log(ex);}

@@ -79,14 +79,14 @@ internal static class AssistantPresentationDiagnostics
         try
         {
             var view=Diagnostics.Descendants(window).OfType<AssistantView>().Single();view.Editor.Text="Unsent fixture draft";view.Editor.Select(3,7);
-            var transcript=Diagnostics.Descendants(window).OfType<ScrollViewer>().Single(s=>AutomationProperties.GetName(s)=="AI conversation");
+            var transcript=Diagnostics.Descendants(window).OfType<ScrollViewer>().Single(s=>UI.Identity(s)=="AI conversation");
             var all=Diagnostics.Descendants(transcript).OfType<AssistantAttachmentView>().ToArray();
             var draft=Diagnostics.Descendants(view).OfType<AssistantAttachmentView>().Single(v=>!all.Contains(v));
             check("Presentation draft uses small display-size thumbnail",draft.PreviewImage.Source is BitmapSource draftBitmap && Math.Max(draftBitmap.PixelWidth,draftBitmap.PixelHeight)<=64);
             long OriginalPixels()=>all.Sum(v=>v.PreviewImage.Source is BitmapSource b?(long)b.PixelWidth*b.PixelHeight*4:0);
             long legacyBytes=48L*480*270*4;
             var bottom=all.Count(v=>v.PreviewRealized);long bottomBytes=OriginalPixels();
-            check("Presentation preserves all48attachment controls and message menus",all.Length==48 && Diagnostics.Descendants(window).OfType<StackPanel>().Count(p=>p.ContextMenu?.Items.OfType<MenuItem>().Any(m=>(string)m.Header=="Copy message")==true)==48);
+            check("Presentation preserves all48attachment controls and message menus",all.Length==48 && Diagnostics.Descendants(window).OfType<StackPanel>().Count(p=>p.ContextMenu?.Items.OfType<MenuItem>().Any(m=>UI.Identity(m)=="Copy message")==true)==48);
             check("Presentation only viewport and overscan previews are realized",bottom is >0 and <8);
             evidence.Add($"48alternating1600x900/900x1600 attachments: legacy retained bitmap bytes={legacyBytes}; bottom realized={bottom}; realized bitmap bytes={bottomBytes}; shared cache={AssistantPreviewCache.For(ai).Snapshot}.");
             double extent=transcript.ExtentHeight;transcript.ScrollToVerticalOffset(transcript.ScrollableHeight*.48);await Settle(window);double middleOffset=transcript.VerticalOffset;
@@ -105,7 +105,7 @@ internal static class AssistantPresentationDiagnostics
             check("Presentation offscreen originals remain exact for original actions",(await ai.Media(portraitFile,default)).SequenceEqual(portrait) && ai.Conversation.Messages.Count==48);
             var original=AssistantAttachments.Thumbnail(await ai.Media(file,default),1800);
             check("Presentation original enlarge decode retains1600x900pixels",original.PixelWidth==1600 && original.PixelHeight==900);
-            check("Presentation copy/save/open actions remain available",Diagnostics.Descendants(first).OfType<Button>().Count(b=>new[]{"Open preview","Copy image","Save…"}.Contains(AutomationProperties.GetName(b)))==3);
+            check("Presentation copy/save/open actions remain available",Diagnostics.Descendants(first).OfType<Button>().Count(b=>new[]{"Open preview","Copy image","Save…"}.Contains(UI.Identity(b)))==3);
             var preview=first.PreviewImage;var before=preview.Source as BitmapSource;window.Width=1100;view.LayoutTransform=new ScaleTransform(1.5,1.5);await Settle(window);var after=preview.Source as BitmapSource;
             check("Presentation panel scaling requests enough pixels without reducing sharpness",before!=null && after!=null && after.PixelWidth>before.PixelWidth);
             view.LayoutTransform=Transform.Identity;window.Width=720;await Settle(window);
@@ -169,7 +169,7 @@ internal static class AssistantPresentationDiagnostics
             handler.Release=new(TaskCreationOptions.RunContinuationsAsynchronously);
             window=new AssistantWindow(app){ShowActivated=false,Width=360,Height=740};window.Show();await Settle(window);
             var view=Diagnostics.Descendants(window).OfType<AssistantView>().Single();view.Editor.Text="Remote draft remains";view.Editor.Select(2,5);
-            var transcript=Diagnostics.Descendants(view).OfType<ScrollViewer>().Single(s=>AutomationProperties.GetName(s)=="AI conversation");
+            var transcript=Diagnostics.Descendants(view).OfType<ScrollViewer>().Single(s=>UI.Identity(s)=="AI conversation");
             var panel=(Panel)transcript.Content;
             AssistantAttachmentView[] Cards()=>Diagnostics.Descendants(transcript).OfType<AssistantAttachmentView>().ToArray();
             double Top(FrameworkElement element)=>element.TransformToAncestor(transcript).Transform(new Point()).Y;

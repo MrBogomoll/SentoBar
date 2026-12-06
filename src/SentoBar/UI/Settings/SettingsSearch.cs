@@ -19,11 +19,11 @@ public sealed partial class SettingsWindow
     private static string[] CategorySections(string id)=>Category(id).Sections??(id switch
     {
         "Layout"=>new[]{"Display","Dock placement","Move & resize","Closed island","Open panel","Hover preview","Layout profile"},
-        "Content"=>new[]{"Enabled widgets & order","Hover pages","Feature usage"},
+        "Widgets"=>new[]{"Enabled widgets & order","Hover pages","Detachable previews","Feature usage"},
         "Notes"=>new[]{"Quick draft","Saved notes"},"Tasks"=>new[]{"Tasks"},
         "Audio"=>new[]{"Spotify","Music on the dock","Visualizer","Lyrics","Volume mixer","Waveform source","Live signal","Live feedback","Audio behavior","Header wheel"},
         "System"=>new[]{"Clock","Monitor details"},"Launch"=>new[]{"Launch display","Shortcuts"},"AI"=>new[]{"AI companion"},
-        "Application"=>new[]{"Language & accessibility","Updates","Behavior","Local storage","Private diagnostics","Reset preferences","About SentoBar"},_=>Array.Empty<string>()
+        "Application"=>new[]{"Language & accessibility","Updates","Behavior","Local storage","Sync with Google Drive","Private diagnostics","Reset preferences","About SentoBar"},_=>Array.Empty<string>()
     });
     private static SettingsSearchItem[] BuildSettingsSearchIndex()
     {
@@ -40,29 +40,30 @@ public sealed partial class SettingsWindow
             else items[existing]=items[existing] with {Control=control,Keywords=items[existing].Keywords+" "+terms};
         }
         Add("Panel navigation style","Controls","Panel navigation","Panel navigation style","dots labels icons tabs points точки точек подписи значки иконки переключение вкладок");
-        Add("Separate widget windows","Controls","Detachable previews","Show Detach button","detach preview window отдельное окно превью отделить");
+        Add("Separate widget windows","Widgets","Detachable previews","Show Detach button","detach preview window отдельное окно превью отделить");
         Add("Island color","Appearance","Color & material","Island color","background fill panel dock color цвет панели выреза фон");
         Add("Window theme","WindowAppearance","Window theme","","theme settings window menu color цвет окна настроек цвет меню светлая тёмная");
-        Add("Live lyrics on closed dock","ClosedDock","Closed media display","Live lyrics","lyrics lirik youtube apple song title none waveform");
+        Add("Live lyrics on closed dock","ClosedDock","When idle","Closed media content","lyrics lirik youtube apple song title none waveform");
         Add("Idle dock content","ClosedDock","When idle","Idle dock content","clock date ask sento вырез простой надпись часы дата спросить сенто");
-        Add("Feature usage","Content","Feature usage","Connect to music apps","resource ram essentials background disable features music download");
-        Add("Light on the closed dock","Ambience","Closed dock lighting","Show ambience on closed dock","closed compact dock ambience tertutup hitam tuck glow");
-        Add("Closed dock light color","Ambience","Closed dock lighting","Closed dock light color","idle color album paused cover цвет простой обложка");
-        Add("Ambient brightness","Ambience","Ambient light","Ambient intensity","intensity brightness terang cahaya warna");
-        Add("Light color & cover palette","Ambience","Ambient light","Ambient color source","single satu warna color cover blend spotify album custom");
-        Add("Light spread","Ambience","Ambient light","Ambient spread","spread lebar luas sebar cahaya");
-        Add("Light reach","Ambience","Ambient light","Light reach","height tinggi reach full panel");
-        Add("Light direction","Ambience","Ambient light","Light direction","direction arah glow atas bawah kiri kanan surround");
-        Add("Light softness","Ambience","Ambient light","Ambient softness","softness lembut fade gradient");
+        Add("Feature usage","Widgets","Feature usage","","resource ram essentials background disable features");
+        Add("Connect to music apps","Audio","Music on the dock","Connect to music apps","enable disable music integration подключение к музыкальным приложениям");
+        Add("Light on the closed dock","Appearance","Music lighting","Show ambience on closed dock","closed compact dock ambience tertutup hitam tuck glow");
+        Add("Closed dock light color","Appearance","Music lighting","Closed dock light color","idle color album paused cover цвет простой обложка");
+        Add("Ambient brightness","Appearance","Music lighting","Ambient intensity","intensity brightness terang cahaya warna");
+        Add("Light color & cover palette","Appearance","Music lighting","Ambient color source","single satu warna color cover blend spotify album custom");
+        Add("Light spread","Appearance","Music lighting","Ambient spread","spread lebar luas sebar cahaya");
+        Add("Light reach","Appearance","Music lighting","Light reach","height tinggi reach full panel");
+        Add("Light direction","Appearance","Music lighting","Light direction","direction arah glow atas bawah kiri kanan surround");
+        Add("Light softness","Appearance","Music lighting","Ambient softness","softness lembut fade gradient");
         Add("Custom panel background","Appearance","Surface","Custom panel background","gradient wallpaper picture blur background градиент обои картинка фон размытие");
-        Add("Color balance","Ambience","Ambient light","Color balance","balance campur gabungan warna blend");
-        Add("Light reacts to music","Ambience","Ambient light","Ambient audio response","audio reactive react beat lagu musik responsive punchy");
-        Add("Ambient movement","Ambience","Ambient light","Ambient movement","motion breathe drift gerak animasi");
+        Add("Color balance","Appearance","Music lighting","Color balance","balance campur gabungan warna blend");
+        Add("Light reacts to music","Appearance","Music lighting","Ambient audio response","audio reactive react beat lagu musik responsive punchy");
+        Add("Ambient movement","Appearance","Music lighting","Ambient movement","motion breathe drift gerak animasi");
         Add("Dock screen edge","Layout","Dock placement","Dock side","position posisi dock pindah kanan kiri atas bawah floating");
         Add("Precise dock position & center","Layout","Move & resize","Horizontal position percent","center tengah pixel piksel presisi precise drag drop position posisi alignment");
         Add("Smooth monitor follow","Layout","Display","Slide smoothly between monitors","monitor screen layar follow cursor kursor smooth animation slide");
-        Add("Drag & reorder widgets","Content","Enabled widgets & order","","drag drop urutan widget reorder susun");
-        Add("Hover shows active widgets","Content","Hover pages","Show all active widgets in hover","hover semua widget aktif active preview swipe slide");
+        Add("Drag & reorder widgets","Widgets","Enabled widgets & order","","drag drop urutan widget reorder susun");
+        Add("Hover shows active widgets","Widgets","Hover pages","Show all active widgets in hover","hover semua widget aktif active preview swipe slide");
         Add("Closed dock background opacity","Appearance","Surface","Separate opacity for closed dock","opacity transparency collapsed вырез прозрачность");
         Add("Dock size","Layout","Closed island","Closed width","width height ukuran lebar tinggi compact");
         Add("Panel size","Layout","Open panel","Panel width","resize size ukuran besar panel");
@@ -78,6 +79,7 @@ public sealed partial class SettingsWindow
         Add("System display settings","System","Monitor details","System display settings","CPU GPU RAM disk drives network processor memory процессор видеокарта оперативная память диск сеть");
         Add("AI connection & API key","AI","AI companion","Chat provider","sento hermes gemini provider api key endpoint model voice chat");
         Add("Choose a chat model","AI","AI companion","Chat model","discover models paste manual ai model");
+        Add("Voice input","AI","Voice","Voice input","enable disable microphone dictation wake word голосовой ввод микрофон отключить включить диктовка фраза активации");
         Add("Voice setup & local models","AI","AI companion","Speech connection","asr tts microphone voice speech local hardware install model");
         Add("Wake word · hands-free voice","AI","AI companion","Wake word settings","wake word hands free hey sento microphone paused resume listening");
         Add("Uninstall ASR & TTS models","AI","AI companion","Installed speech models","uninstall remove model free space storage delete tts asr download cache");
@@ -87,8 +89,39 @@ public sealed partial class SettingsWindow
         Add("Timer & focus duration","Timers","Focus sessions","","focus timer pomodoro menit durasi break istirahat");
         Add("Notification sounds","Notifications","Completion sound","","notifikasi notif suara sound bunyi timer fokus");
         Add("Notifications from other apps","Notifications","Other apps","Show notifications from other apps","claude chatgpt telegram whatsapp discord windows toast notif aplikasi lain other apps");
-        Add("Quiet hours","Notifications","Notification presentation","","quiet hours mute silent senyap diam jadwal malam");
+        Add("Quiet hours","Notifications","Quiet mode","Scheduled quiet hours","quiet hours mute silent senyap diam jadwal malam");
         Add("Launch at Windows startup","Application","Behavior","Start automatically when signing in to Windows","startup autostart windows mulai otomatis login");
+        Add("Reveal shelf when dragging files","Shelf","File shelf","Reveal shelf when dragging files","drop shelf перетащить полка файлы");
+        Add("Album cover controls","Audio","Music on the dock","Control playback from album cover","cover gestures жесты на обложке");
+        Add("Reveal delay","Controls","Hover timing","Hover delay","задержка появления мини-панели наведение");
+        Add("Until second stage","Controls","Hover timing","Detail delay","задержка второго этапа раскрытия наведение");
+        Add("Two-stage reveal","Controls","Hover timing","Two-stage reveal","два этапа наведение");
+        Add("Open on hover","Controls","Hover & swipe","Preview on hover","наведение открывать");
+        Add("Music icon","ClosedDock","When idle","Closed media icon","иконка обложка волна");
+        void Fields(string category,string section,params string[] keys)
+        {
+            foreach(var key in keys)
+                if(!items.Any(item=>item.Category==category && item.Control==key))Add(key,category,section,key,"");
+        }
+        Fields("Controls","Panel navigation","Switch expanded tabs with wheel or drag","Wrap tabs when scrolling");
+        Fields("Controls","Notch gestures","Wheel action","Middle-click action","Volume step","Swipe distance");
+        Fields("Controls","Global hotkey","Hotkey modifiers","Hotkey key","Enable open / close hotkey");
+        Fields("Layout","Display","Display mode","Island display","Monitor slide duration");
+        Fields("Layout","Hover preview","Preview width","Preview height");
+        Fields("Layout","Open panel","Maximum panel height","Content size","Content inset","Fit panel height to content","Section spacing");
+        Add("Tabbed layout","Layout","Advanced layout","Compact panel with tabs","classic legacy widgets вкладки классическая раскладка все виджеты");
+        Fields("Layout","Closed island","Closed height","Corner radius");
+        Fields("Motion","Motion","Interaction feedback","Animation duration","Reduce motion");
+        Fields("Motion","Animation performance","Performance profile","Live activity · audio, progress & focus breathing");
+        Fields("Appearance","Color & material","Shape","Opacity","Panel background opacity");
+        Fields("Appearance","Gradient","Panel gradient type","Panel gradient intensity","First gradient color","Second gradient color","First gradient position","Second gradient position");
+        Fields("Appearance","Background picture","Panel background image","Choose background picture…","Background image opacity","Background image blur");
+        Fields("Appearance","Surface","Ambient light","Follow album artwork during playback","Keep the last album color when idle","Ambient color source","Show ambience on closed dock","Control outlines","Selected controls","Control background","Accent color");
+        Fields("Notifications","Downloads","Download folder","Infer completed arrivals in a download folder","Downloads ready");
+        Fields("Notifications","Notification appearance","Notification lifetime","Notification animation","Notification delivery");
+        Fields("Notifications","Quiet mode","Quiet hours start","Quiet hours end","Snooze notifications","Play countdown sounds during quiet hours");
+        Fields("Notifications","Sound options","Completion sound volume","Timer and Focus completion sound");
+        Fields("Appearance","Controls & outlines","Closed dock background opacity","Reflection strength","Bold media titles","Bold panel and tool headings");
         return items.ToArray();
     }
     private void InitializeSettingsSearch(Grid main,Grid workspace,Border fieldHost)
@@ -134,18 +167,87 @@ public sealed partial class SettingsWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded,()=>
         {
             if(current!=item.Category)return;if(item.Category=="Weather")SettingTree(page).OfType<WeatherView>().FirstOrDefault()?.OpenLocationEditor();
-            var section=SettingTree(page).OfType<Border>().FirstOrDefault(b=>b.Tag as string==item.Section);
-            if(section?.Child is Expander disclosure)disclosure.IsExpanded=true;
-            var target=SettingTree((DependencyObject?)section??page).OfType<Control>().FirstOrDefault(c=>item.Control.Length>0 && UI.Identity(c)==item.Control);
-            if(target!=null)
+            var elements=SettingTree(page).OfType<FrameworkElement>().ToArray();
+            FrameworkElement? section=elements.OfType<Expander>().FirstOrDefault(e=>e.Tag as string==item.Section)
+                ?? elements.FirstOrDefault(e=>e.Tag as string==item.Section);
+            var controls=elements.OfType<Control>().ToArray();
+            var target=controls.FirstOrDefault(c=>item.Control.Length>0 && UI.Identity(c)==item.Control);
+            var required=SearchRequirement(item);
+            if(required is {} gate && controls.FirstOrDefault(c=>UI.Identity(c)==gate.Control) is {} prerequisite)
             {
-                if(item.Category=="AI")aiSettings?.RevealSetupTarget(target);
-                for(DependencyObject? node=target;node!=null;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node))if(node is Expander expander)expander.IsExpanded=true;
-                // Collapsed Expander content is logical before it is realized visually.
-                foreach(var expander in SettingTree((DependencyObject?)section??page).OfType<Expander>().Where(x=>SettingTree(x).Contains(target)))expander.IsExpanded=true;
-                page.UpdateLayout();target.Focus();target.BringIntoView();SetSaveFeedback(Localization.Format("Opened · {0}",Localization.Text(item.Title)));
+                target=prerequisite;
+                ShowSearchRequirement(item,prerequisite,gate.Message);
             }
-            else if(section!=null){foreach(var parent in SettingTree(page).OfType<Expander>().Where(e=>SettingTree(e).Contains(section)))parent.IsExpanded=true;page.UpdateLayout();section.BringIntoView();RefreshPreview();}
+            if(target!=null && item.Category=="AI")aiSettings?.RevealSetupTarget(target);
+            FrameworkElement? destination=target??section;
+            if(destination==null)return;
+            for(DependencyObject? node=destination;node!=null;node=LogicalTreeHelper.GetParent(node))
+            {
+                if(node is Expander parent)parent.IsExpanded=true;
+                if(node==page)break;
+            }
+            if(section is Border {Child:Expander disclosure})disclosure.IsExpanded=true;
+            page.UpdateLayout();
+            if(destination.IsVisible){destination.Focus();destination.BringIntoView();}
         });
+    }
+
+    private void ShowSearchRequirement(SettingsSearchItem item,Control prerequisite,string message)
+    {
+        // Keep the explanation beside its switch even if a pending preference save finishes.
+        FrameworkElement row=prerequisite;
+        while(row.Parent is FrameworkElement parent && parent is not StackPanel)row=parent;
+        if(row.Parent is not StackPanel stack)return;
+        var hint=UI.Caption(message,12,UI.Muted);
+        hint.Uid="SearchPrerequisiteHint";
+        hint.Margin=new Thickness(0,0,0,6);
+        hint.TextWrapping=TextWrapping.Wrap;
+        Accessibility.Live(hint);
+        stack.Children.Insert(stack.Children.IndexOf(row)+1,hint);
+        string help=AutomationProperties.GetHelpText(prerequisite);
+        AutomationProperties.SetHelpText(prerequisite,hint.Text);
+
+        void DismissIfResolved()
+        {
+            if(SearchRequirement(item)?.Message==message)return;
+            stack.Children.Remove(hint);
+            AutomationProperties.SetHelpText(prerequisite,help);
+            if(prerequisite is CheckBox toggle)toggle.Click-=OnClick;
+            if(prerequisite is ComboBox combo)combo.SelectionChanged-=OnSelectionChanged;
+        }
+        void OnClick(object sender,RoutedEventArgs e)=>DismissIfResolved();
+        void OnSelectionChanged(object sender,SelectionChangedEventArgs e)=>DismissIfResolved();
+        if(prerequisite is CheckBox check)check.Click+=OnClick;
+        if(prerequisite is ComboBox choice)choice.SelectionChanged+=OnSelectionChanged;
+    }
+
+    private (string Control,string Message)? SearchRequirement(SettingsSearchItem item)
+    {
+        var s=app.Settings;
+        if(item.Category=="Appearance")return AppearanceRequirement(item.Control.Length>0?item.Control:item.Section);
+        return (item.Category,item.Control) switch
+        {
+            ("Notifications","Download folder" or "Downloads ready") when !s.DownloadsEnabled =>
+                ("Infer completed arrivals in a download folder","Enable folder monitoring to configure download notifications."),
+            ("Notifications","Quiet hours start" or "Quiet hours end" or "Play countdown sounds during quiet hours") when !s.QuietHours =>
+                ("Scheduled quiet hours","Enable quiet hours to set the schedule."),
+            ("Controls","Detail delay" or "Hover delay" or "Two-stage reveal") when !s.HoverPeek =>
+                ("Preview on hover","Turn on hover to adjust its timing."),
+            ("Controls","Detail delay") when !s.TwoStageHover =>
+                ("Two-stage reveal","Turn on two-stage reveal to set the second delay."),
+            ("Controls","Volume step") when s.WheelAction!="volume" =>
+                ("Wheel action","Choose Volume for the wheel to adjust its step."),
+            ("Controls","Hotkey modifiers" or "Hotkey key") when !s.HotkeyEnabled =>
+                ("Enable open / close hotkey","Enable the shortcut to choose its keys."),
+            ("Layout","Fit panel height to content") when !s.CompactLayout =>
+                ("Compact panel with tabs","Enable the tabbed layout to fit panel height to each widget."),
+            ("Layout","Island display") when s.DisplayMode!="Selected" =>
+                ("Display mode","Choose a specific monitor to select its screen."),
+            ("Layout","Monitor slide duration" or "Slide smoothly between monitors") when s.DisplayMode!="Follow" =>
+                ("Display mode","Choose Follow the pointer to adjust movement between monitors."),
+            ("Layout","Monitor slide duration") when !s.FollowMonitorAnimation =>
+                ("Slide smoothly between monitors","Enable smooth movement to set its duration."),
+            _=>null
+        };
     }
 }

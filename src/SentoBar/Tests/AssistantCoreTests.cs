@@ -64,6 +64,28 @@ internal static class AssistantCoreTests
                 Assert(deleted.ActiveId==null && deleted.Messages(id)==null && deleted.Summaries.Single().Title=="Another chat");
             });
         });
+        test("Assistant history retains inline replies and reports omitted remote images",()=>
+        {
+            WithArchive(store=>
+            {
+                var archive=new AssistantChatArchive(store);
+                var inline=new AssistantAttachment("generated.png","image/png","data:image/png;base64,AQID",
+                    Note:"fixture provider",ProviderId:"fixture-id",Origin:"https://fixture.invalid/v1");
+                var remote=inline with {Source="https://fixture.invalid/image"};
+                Assert(archive.SaveCurrent(new AssistantMessage[]
+                {
+                    new("user","Show both images"),
+                    new("assistant","",Attachments:new[]{inline}),
+                    new("assistant","",Attachments:new[]{remote})
+                }));
+                archive.Write(archive.Snapshot());
+                var loaded=new AssistantChatArchive(store);
+                var messages=loaded.Messages(loaded.ActiveId!)!;
+                Assert(messages.Count==3 && !messages[1].MissingArchivedImage &&
+                    messages[1].Attachments!.Single()==(inline with {Origin="",ProviderId="",Note=""}) &&
+                    messages[2].MissingArchivedImage && messages[2].Attachments==null);
+            });
+        });
         test("Assistant chat history preserves unreadable histories",()=>
         {
             WithArchive(store=>

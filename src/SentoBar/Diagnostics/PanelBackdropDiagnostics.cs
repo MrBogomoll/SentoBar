@@ -201,6 +201,13 @@ internal static class PanelBackdropDiagnostics
         check($"The imported picture is drawn and blur softens edges ({sharpLeft}/{sharpRight} → {softLeft}/{softRight})",
             sharpRight-sharpLeft>150 && softLeft>sharpLeft+30 && softRight<sharpRight-30 && softRight>softLeft);
         Save("blurred-background",soft);
+        var imageLayout=CustomizationProfile.Export(s,app.Store.DirectoryPath);
+        string portableProfile=Path.Combine(directory,"portable-layout-profile");
+        var importedPictureSettings=new Settings();
+        bool importedPicture=CustomizationProfile.Import(imageLayout,importedPictureSettings,portableProfile,out var previousPicture);
+        check("An exported layout carries the custom picture to a clean profile without its original path",
+            importedPicture && previousPicture==null && importedPictureSettings.PanelBackdrop==s.PanelBackdrop &&
+            PanelBackdropRenderer.HasPicture(portableProfile) && !imageLayout.Contains(directory,StringComparison.Ordinal));
         var layout=CustomizationProfile.Export(s);var clone=new Settings();
         CustomizationProfile.Import(layout,clone);
         check("The shared palette, closed opacity, and picture settings survive a layout round trip with no file path",
@@ -215,6 +222,46 @@ internal static class PanelBackdropDiagnostics
             check("Settings exposes independent background opacity, palette and picture controls",
                 new[]{"Panel background opacity","Separate opacity for closed dock","Closed dock background opacity","Panel gradient type","First gradient position","Second gradient position","Panel background image"}
                     .All(name=>controls.Any(c=>UI.Identity(c)==name)));
+            T Field<T>(string id) where T:FrameworkElement=>controls.OfType<T>().Single(c=>UI.Identity(c)==id);
+            var gradientSection=Field<Expander>("Gradient");
+            var pictureSection=Field<Expander>("Background picture");
+            var lightingSection=Field<Expander>("Music lighting");
+            check("The first appearance screen keeps color and shape in view and groups the detailed controls",
+                Field<Button>("Island color").IsVisible && Field<ComboBox>("Shape").IsVisible &&
+                Field<Slider>("Panel background opacity").IsVisible &&
+                !gradientSection.IsExpanded && !pictureSection.IsExpanded && !lightingSection.IsExpanded);
+            gradientSection.IsExpanded=true;
+            pictureSection.IsExpanded=true;
+            var gradient=Field<ComboBox>("Panel gradient type");
+            var picture=Field<ComboBox>("Panel background image");
+            gradient.SelectedItem="Radial gradient";
+            picture.SelectedItem="Windows wallpaper";
+            settingsWindow.UpdateLayout();
+            check("Changing gradient type preserves the independently selected background picture",
+                options.Gradient=="Radial gradient" && options.Image=="Windows wallpaper" &&
+                Field<Button>("First gradient color").IsVisible && !Field<Button>("Second gradient color").IsVisible &&
+                Field<Slider>("Background image blur").IsVisible);
+            var enable=Field<CheckBox>("Custom panel background");
+            enable.IsChecked=false;
+            enable.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            settingsWindow.UpdateLayout();
+            check("Turning off the custom material restores whole-window opacity and retains the saved design",
+                !options.Enabled && !gradientSection.IsEnabled && !picture.IsEnabled && Field<Button>("Delete saved background picture").IsEnabled &&
+                Field<Slider>("Opacity").IsVisible && !Field<Slider>("Panel background opacity").IsVisible &&
+                options.Gradient=="Radial gradient" && options.Image=="Windows wallpaper");
+            enable.IsChecked=true;
+            enable.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            gradient.SelectedItem="Two soft lights";
+            picture.SelectedItem="No image";
+            string portableFile=Path.Combine(directory,"portable-layout.json");
+            File.WriteAllText(portableFile,imageLayout);
+            PanelBackdropRenderer.WriteStoredPicture(app.Store.DirectoryPath,null);
+            settingsWindow.ImportCustomizationFile(portableFile);
+            check("Settings imports the picture and records one Undo",PanelBackdropRenderer.HasPicture(app.Store.DirectoryPath) && s.PanelBackdrop.Image=="Custom picture");
+            var undo=Diagnostics.LogicalDescendants(settingsWindow).OfType<Button>().Single(b=>UI.Identity(b)=="Undo");
+            undo.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            check("Undo restores both prior picture state and background preferences",
+                !PanelBackdropRenderer.HasPicture(app.Store.DirectoryPath) && s.PanelBackdrop.Image=="No image");
             Diagnostics.NavigateSettings(settingsWindow,"AI");
             var editor=(AssistantProviderSettings)typeof(SettingsWindow).GetField("aiSettings",Fields)!.GetValue(settingsWindow)!;
             editor.OpenChatSetup();await Task.Delay(160);

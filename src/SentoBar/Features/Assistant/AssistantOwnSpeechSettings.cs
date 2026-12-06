@@ -80,7 +80,7 @@ internal sealed partial class AssistantProviderSettings
             if(working || service.Busy)return;
             try
             {
-                var next=Read();working=true;ai.StopSession();Refresh();result.Text=Localization.Text("Preparing the required engines. Your model weights are not downloaded or modified.");
+                var next=Read();working=true;ai.StopVoiceForConfiguration();Refresh();result.Text=Localization.Text("Preparing the required engines. Your model weights are not downloaded or modified.");
                 if(!await service.PrepareOwn(next)){result.Text=service.Status;return;}
                 ai.UseOwnSpeech(next);RefreshEnabled();Feedback(Localization.Text("Your local speech models are saved and selected."));result.Text=Localization.Text("Your models are selected. Open Voice mode → Start conversation when ready.");
             }

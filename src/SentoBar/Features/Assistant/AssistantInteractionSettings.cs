@@ -14,6 +14,7 @@ internal sealed partial class AssistantProviderSettings
     private FrameworkElement WakeWordSettings()
     {
         var p=new StackPanel();var current=ai.Options.WakeWord;
+        bool lastSavedEnabled=current.Enabled;
         var enabled=new CheckBox{Content=Localization.Text("Enable wake word on this PC"),IsChecked=current.Enabled,Margin=new(0,4,0,8)};p.Children.Add(enabled);
         p.Children.Add(UI.Text(Localization.Text("Say the phrase on its own to start a voice conversation."),11,UI.Muted));
         var phrase=UI.CaptionInput("Wake phrase",current.Phrase);phrase.MaxLength=64;Label(p,"Wake phrase",phrase);
@@ -32,6 +33,9 @@ internal sealed partial class AssistantProviderSettings
             threshold.IsEnabled=windows;
             languageHint.Text=local?Localization.Text("Your installed Whisper model listens on the CPU while wake listening is on."):
                 windows?Localization.Text("Windows listens locally for this phrase."):AssistantWakeWord.MissingRecognizerMessage(selection);
+            if(local && LocalAssistantVoice.MatchesWakePhrase(phrase.Text,"Сенто") && !ai.Speech.HasWakeWeights)
+                languageHint.Text+=" "+Localization.Format("Starting wake listening downloads a lightweight model ({0}). You can remove it in Models.",
+                    AssistantSpeechInstall.StorageSize(AssistantSpeechInstall.SentoWakeDownloadBytes));
             languageHint.Visibility=languageHint.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
         }
         phrase.TextChanged+=(_,_)=>UpdateLanguageHint();
@@ -65,7 +69,21 @@ internal sealed partial class AssistantProviderSettings
         var actions=new WrapPanel{Margin=new(0,8,0,0)};actions.Children.Add(AssistantWindow.Pill("Save & apply wake word",()=>{try{ai.SaveWakeWord(new(){Enabled=enabled.IsChecked==true,Phrase=phrase.Text,RecognizerId=(recognizer.SelectedItem as WakeRecognizerChoice)?.Id??"",Confidence=threshold.Value});feedback.Text="";Feedback(Localization.Text("Wake phrase saved."));}catch(Exception ex){feedback.Text=ex.Message;Feedback(Localization.Text("Wake word not saved · ")+ex.Message,true);}},true));
         var pause=AssistantWindow.Pill("Resume wake word",ai.ToggleWakeListening);actions.Children.Add(pause);p.Children.Add(actions);p.Children.Add(feedback);
         var live=UI.Text("",11,UI.Muted);p.Children.Add(live);
-        void Refresh(){live.Text=ai.WakeStatus;pause.Content=ai.WakeArmed?Localization.Text("Pause wake word"):Localization.Text("Resume wake word");pause.IsEnabled=ai.Options.Enabled && ai.Options.WakeWord.Enabled;}
+        void Refresh()
+        {
+            live.Text=ai.Options.VoiceInputEnabled?ai.WakeStatus:Localization.Text(AssistantRuntime.VoiceInputOff);
+            string action=ai.WakeArmed?"Pause wake word":"Resume wake word";
+            pause.Content=Localization.Text(action);
+            UI.LocalizedName(pause,action);
+            pause.IsEnabled=ai.Options.Enabled && ai.Options.VoiceInputEnabled && ai.Options.WakeWord.Enabled;
+            bool savedEnabled=ai.Options.WakeWord.Enabled;
+            if(lastSavedEnabled!=savedEnabled)
+            {
+                lastSavedEnabled=savedEnabled;
+                enabled.IsChecked=savedEnabled;
+                UpdateLanguageHint();
+            }
+        }
         bool subscribed=false;p.Loaded+=(_,_)=>{if(!subscribed){ai.Changed+=Refresh;subscribed=true;}Refresh();};p.Unloaded+=(_,_)=>{if(subscribed){ai.Changed-=Refresh;subscribed=false;}};
         p.Children.Add(UI.Text(Localization.Text("To stop wake listening, choose Stop all microphones in the tray menu."),10,UI.Muted));Languages();Refresh();
         var expander=new Expander{Header=Localization.Text("Wake word · hands-free voice"),Content=p,Margin=new(0,12,0,14)};UI.LocalizedName(expander,"Wake word settings");return expander;

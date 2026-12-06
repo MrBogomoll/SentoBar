@@ -10,7 +10,7 @@ public sealed partial class SettingsWindow
 {
     private sealed record OpenExceptionApp(string Executable,string Title)
     {public override string ToString()=>Title+" · "+Executable;}
-    private void HideExceptionSettings()
+    private FrameworkElement HideExceptionSettings()
     {
         var s=app.Settings;var content=new StackPanel();
         content.Children.Add(UI.Caption("Selected apps keep the dock visible when maximized or fullscreen. Other apps still follow your hiding rules. Manual hiding and Always tucked take priority.",12,UI.Muted));
@@ -46,10 +46,13 @@ public sealed partial class SettingsWindow
             }
             apps.ItemsSource=list.DistinctBy(a=>a.Executable,StringComparer.OrdinalIgnoreCase).OrderBy(a=>a.Title).ToArray();apps.SelectedIndex=apps.Items.Count>0?0:-1;
         }
-        LoadApps();content.Children.Add(UI.Caption("Choose an open application",12));content.Children.Add(apps);
+        content.Children.Add(UI.Caption("Choose an open application",12));content.Children.Add(apps);
         content.Children.Add(UI.Row(UI.CaptionButton("Add selected app",()=>{if(apps.SelectedItem is OpenExceptionApp selected)Add(selected.Executable);}),UI.CaptionButton("Refresh app list",LoadApps)));
         content.Children.Add(UI.Caption("Or enter its executable name",12));var input=UI.CaptionInput("Executable name","","For example: ChatGPT.exe or explorer.exe");content.Children.Add(input);
         content.Children.Add(UI.Row(UI.CaptionButton("Add exception",()=>Add(input.Text)),UI.CaptionButton("Choose executable…",()=>{var picker=new Microsoft.Win32.OpenFileDialog{Title=Localization.Text("Choose an application executable"),Filter=Localization.Text("Applications (*.exe)|*.exe"),CheckFileExists=true};if(picker.ShowDialog(this)==true)Add(Path.GetFileName(picker.FileName));})));
-        content.Children.Add(feedback);page.Children.Add(Section("Hide exceptions",content));
+        content.Children.Add(feedback);
+        var disclosure=PanelDisclosure("Hide exceptions","Hide exceptions",content);
+        disclosure.Expanded+=(_,_)=>LoadApps();
+        return disclosure;
     }
 }

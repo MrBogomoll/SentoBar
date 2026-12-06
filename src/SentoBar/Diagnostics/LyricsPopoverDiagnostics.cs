@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace SentoBar;
@@ -43,10 +44,12 @@ internal static class LyricsPopoverDiagnostics
     {
         var view=new LyricsView(app){Background=UI.Brush("#151618")};view.SetFixture(new LyricResult(Array.Empty<LyricLine>(),"No synced lyrics for this track."),0,180);
         var host=new Window{Width=300,Height=250,Content=view,Background=UI.Brush("#151618"),ShowActivated=false};host.Show();await Task.Delay(100);
-        void Capture(FrameworkElement element,string name)
+        BitmapSource Capture(FrameworkElement element,string name)
         {
-            element.UpdateLayout();if(element.ActualWidth<1 || element.ActualHeight<1)return;
+            element.UpdateLayout();
+            if(element.ActualWidth<1 || element.ActualHeight<1)throw new InvalidOperationException("The capture has no visible area: "+name);
             var bitmap=new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth),(int)Math.Ceiling(element.ActualHeight),96,96,PixelFormats.Pbgra32);var drawing=new DrawingVisual();using(var dc=drawing.RenderOpen())dc.DrawRectangle(new VisualBrush(element),null,new Rect(0,0,element.ActualWidth,element.ActualHeight));bitmap.Render(drawing);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine(directory,name+".png"));encoder.Save(file);
+            return bitmap;
         }
         try
         {
@@ -63,6 +66,7 @@ internal static class LyricsPopoverDiagnostics
             check("Lyrics popover contains all fourteen requested provider choices",LyricsProviders.Names.Select(Localization.Text).All(names.Contains));
             check("Automatic lyrics is available alongside all manual sources",names.Contains(Localization.Text("Automatic")));
             check("Lyrics writing system is available directly in the compact menu",names.Contains(Localization.Text("Lyric text")));
+            check("Karaoke is available directly in the lyrics menu",names.Contains(Localization.Text("Karaoke")));
             check("Lyrics popover preserves Retry and Local LRC",names.Contains(Localization.Text("Retry lyrics")) && names.Contains(Localization.Text("Local LRC…")));
             check("Lyrics popover escapes the clipped panel and remains bounded",popup.IsOpen && border.ActualWidth<=280 && border.ActualHeight<=350 && viewport.ScrollableHeight>0);
             check("Lyrics popover holds the dock interaction open",LyricsSourcesControl.MenuOpen);
@@ -139,7 +143,115 @@ internal static class LyricsPopoverDiagnostics
             view.SetFixture(expanded,26,180);await Task.Delay(310);
             check("After advancing to the last line, only existing context is shown",
                 Visible(after) && Visible(later) && !Visible(wrapped) && !Visible(earlier) && !Visible(before));
+
+            app.Settings.LyricsAnimation="Karaoke";
+            app.Settings.ReduceMotion=false;Motion.Configure(app.Settings);
+            var wordFixture=new LyricResult(LyricTiming.Parse("[00:04]<00:04.100>One <00:04.500>line, <00:06.000>right <00:07.000>on time<00:07.700>\n[00:08]Let the next moment arrive"),"");
+            view.SetFixture(wordFixture,4.3,12);
+            var words=Block("One line, right on time").Inlines.OfType<Run>().Where(run=>!string.IsNullOrWhiteSpace(run.Text)).ToArray();
+            var firstGradient=words.FirstOrDefault()?.Foreground as LinearGradientBrush;
+            check("Karaoke fills the active syllable and keeps the upcoming syllable dim",Motion.Enabled && words.Length==4 && firstGradient!=null && Math.Abs(firstGradient.GradientStops[1].Offset-.5)<.01 && words[1].Foreground is SolidColorBrush upcoming && upcoming.Color.A<255);
+            view.SetFixture(wordFixture,6.5,12);Capture(view,"lyrics-karaoke-word-timing");
+            view.SetFixture(wordFixture,4.1,12);
+            check("Karaoke moves back to the matching words after seeking",words.Length==4 && words[2].Foreground is SolidColorBrush seekBrush && seekBrush.Color.A<255);
+            await CheckPresets(app,view,Capture,check);
         }
         finally{host.Close();}
+    }
+
+    private static async Task CheckPresets(App app,LyricsView view,Func<FrameworkElement,string,BitmapSource> capture,Action<string,bool> check)
+    {
+        const string activeText="Light on the water";
+        var fixture=new LyricResult(new[]{new LyricLine(0,"Footsteps on the bridge"),
+            new LyricLine(4,activeText),new LyricLine(8,"We stop to listen")},"");
+        var reader=Diagnostics.Descendants(view).OfType<ScrollViewer>().First();
+        var settings=new SettingsWindow(app){Width=1000,Height=820,ShowActivated=false};
+        settings.Show();
+        try
+        {
+            settings.OpenCategory("Audio");
+            var selector=Diagnostics.LogicalDescendants(settings).OfType<ComboBox>().Single(box=>UI.Identity(box)=="Lyrics animation preset");
+            var sample=Diagnostics.LogicalDescendants(settings).OfType<FrameworkElement>()
+                .Single(element=>AutomationProperties.GetAutomationId(element)=="Lyrics animation preview");
+            settings.UpdateLayout();
+            sample.BringIntoView();
+            await Task.Delay(120);
+            check("The music settings display a live lyric sample below the selector",ElementVisibility.InViewport(sample));
+            var sampleView=Diagnostics.Descendants(sample).OfType<LyricsView>().Single();
+            var consumers=(System.Collections.Generic.HashSet<object>)typeof(LyricsService)
+                .GetField("consumers",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(app.Lyrics)!;
+            check("Opening the local settings example does not register it as a live lyrics consumer",!consumers.Contains(sampleView));
+            view.SetFixture(fixture,6,12);
+            var modes=new[]{"Slide","Focus","Karaoke"};
+            var frames=new BitmapSource[modes.Length];
+            var samples=new BitmapSource[modes.Length];
+            for(int i=0;i<modes.Length;i++)
+            {
+                selector.SelectedIndex=i;
+                settings.FlushPendingSettings();
+                await Task.Delay(750);
+                check(modes[i]+" selection applies while playback is paused",app.Settings.LyricsAnimation==modes[i] &&
+                    Diagnostics.Descendants(reader).OfType<TextBlock>().Any(text=>text.IsVisible && text.Text==activeText));
+                frames[i]=capture(reader,"lyrics-preset-"+modes[i].ToLowerInvariant());
+                samples[i]=capture(sample,"lyrics-settings-"+modes[i].ToLowerInvariant());
+            }
+            for(int i=0;i<modes.Length;i++)
+                for(int j=i+1;j<modes.Length;j++)
+                {
+                    int changed=ChangedPixels(frames[i],frames[j]);
+                    check($"{modes[i]} and {modes[j]} visibly differ at the same paused position after transitions settle ({changed} pixels)",changed>100);
+                    int sampleChanged=ChangedPixels(samples[i],samples[j]);
+                    check($"{modes[i]} and {modes[j]} have visibly different examples in the music settings ({sampleChanged} pixels)",sampleChanged>100);
+                }
+            selector.SelectedIndex=1;
+            selector.SelectedIndex=2;
+            settings.FlushPendingSettings();
+            await Task.Delay(110);
+            var sampleStart=capture(sample,"lyrics-settings-karaoke-start");
+            string ActiveSample()=>Diagnostics.Descendants(sampleView).OfType<TextBlock>()
+                .Single(t=>t.IsVisible && t.Inlines.OfType<Run>().Count()>1).Text;
+            string activeSample=ActiveSample();
+            await Task.Delay(340);
+            var sampleNext=capture(sample,"lyrics-settings-karaoke-next");
+            check("The visible karaoke example fills words within the same line using its own clock",
+                ActiveSample()==activeSample && ChangedPixels(sampleStart,sampleNext)>30);
+
+            view.SetFixture(fixture,7.5,12);
+            await Task.Delay(150);
+            var late=capture(reader,"lyrics-karaoke-line-late");
+            view.SetFixture(fixture,6,12);
+            await Task.Delay(150);
+            var back=capture(reader,"lyrics-karaoke-line-seek");
+            check("Line-timed karaoke advances across the active text and restores the original fill after seeking",
+                ChangedPixels(frames[2],late)>50 && ChangedPixels(frames[2],back)<10);
+
+            app.Settings.ReduceMotion=true;
+            app.ChangeSettings();
+            view.SetFixture(fixture,4.2,12);
+            await Task.Delay(300);
+            var quietStart=capture(reader,"lyrics-karaoke-reduced-start");
+            view.SetFixture(fixture,7.5,12);
+            await Task.Delay(150);
+            var quietEnd=capture(reader,"lyrics-karaoke-reduced-end");
+            check("Reduced motion keeps the active lyric readable and the karaoke fill still",
+                Diagnostics.Descendants(reader).OfType<TextBlock>().Any(t=>t.IsVisible && t.Text==activeText && t.Opacity>=.9) &&
+                ChangedPixels(quietStart,quietEnd)<10);
+        }
+        finally{settings.Close();}
+    }
+
+    private static int ChangedPixels(BitmapSource left,BitmapSource right)
+    {
+        if(left.PixelWidth!=right.PixelWidth || left.PixelHeight!=right.PixelHeight)
+            throw new InvalidOperationException("Lyric captures must use the same viewport.");
+        int stride=left.PixelWidth*4;
+        var a=new byte[stride*left.PixelHeight];
+        var b=new byte[a.Length];
+        left.CopyPixels(a,stride,0);
+        right.CopyPixels(b,stride,0);
+        int count=0;
+        for(int p=0;p<a.Length;p+=4)
+            if(Math.Abs(a[p]-b[p])>=15 || Math.Abs(a[p+1]-b[p+1])>=15 || Math.Abs(a[p+2]-b[p+2])>=15)count++;
+        return count;
     }
 }

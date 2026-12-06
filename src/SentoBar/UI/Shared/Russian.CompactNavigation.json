@@ -1,0 +1,14 @@
+{
+  "Dock colors, shape & lighting": "Цвет, форма и подсветка",
+  "Turn on hover to adjust its timing.": "Включите открытие при наведении, чтобы настроить задержку.",
+  "Turn on two-stage reveal to set the second delay.": "Включите двухэтапное раскрытие, чтобы настроить задержку второго этапа.",
+  "Choose Volume for the wheel to adjust its step.": "Выберите «Громкость» как действие колеса, чтобы изменить шаг.",
+  "Enable the shortcut to choose its keys.": "Включите сочетание клавиш, чтобы выбрать клавиши.",
+  "Choose a specific monitor to select its screen.": "Для выбора экрана укажите режим «Выбранный монитор».",
+  "Choose Follow the pointer to adjust movement between monitors.": "Выберите режим следования за курсором, чтобы настроить перемещение между мониторами.",
+  "Enable smooth movement to set its duration.": "Включите плавное перемещение, чтобы изменить его длительность.",
+  "Enable quiet hours to set the schedule.": "Включите тихие часы, чтобы задать расписание.",
+  "Enable folder monitoring to configure download notifications.": "Включите наблюдение за папкой, чтобы настроить уведомления о загрузках.",
+  "Settings help": "Справка",
+  "Choose how files are received on the dock.": "Настройте приём файлов на панель."
+}

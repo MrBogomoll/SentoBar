@@ -19,7 +19,7 @@ internal static class ShowcaseDiagnostics
     {
         const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
         var args=Environment.GetCommandLineArgs();int layout=Array.IndexOf(args,"--showcase-layout");
-        if(layout>=0 && layout+1<args.Length)CustomizationProfile.Import(File.ReadAllText(args[layout+1]),app.Settings);
+        if(layout>=0 && layout+1<args.Length)CustomizationProfile.Import(File.ReadAllText(args[layout+1]),app.Settings,app.Store.DirectoryPath,out _);
         // Import only visual preferences. Never read notes, clipboard, targets or session data.
         app.Settings.ClipboardHistory=false;app.Settings.HideFullscreen=app.Settings.HideMaximized=false;
         app.ChangeSettings();island.DiagnosticPointerPresent=true;

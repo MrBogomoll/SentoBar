@@ -30,6 +30,15 @@ internal static class SelfTests
         SpotifyTests.Run(Test);
         if(Array.Exists(args,a=>a=="--capture-optimization-tests-only"))
         {AssistantCaptureTests.Run(Test);Finish();return;}
+        Test("Translator is added once to existing profiles and honors widget visibility",()=>
+        {
+            var settings=new Settings{Widgets=new(){new(){Id="media",Enabled=false}},HoverFollowsWidgets=true};
+            settings.Normalize();settings.Normalize();
+            var translator=settings.Widgets.Single(w=>w.Id=="translator");
+            Assert(!settings.Widgets[0].Enabled && translator.Enabled && HoverPagePolicy.Pages(settings).Contains("translator"));
+            translator.Enabled=false;settings.Normalize();
+            Assert(!settings.Widgets.Single(w=>w.Id=="translator").Enabled && !HoverPagePolicy.Pages(settings).Contains("translator"));
+        });
         Test("Factory preferences match the selected daily setup without personal content",()=>
         {
             var s=FactoryDefaults.Create();
@@ -38,12 +47,12 @@ internal static class SelfTests
             Assert(s.ClosedAmbient && s.AmbientScope=="Music only" && s.AmbientStrength==.2 && s.AmbientMotion=="Breathe" && s.WaveformSource=="Spectrum" && s.WaveformSensitivity==3);
             Assert(s.ClosedMediaIcon=="Artwork" && s.ClosedMediaContent=="Waveform" && !s.DetachablePreviews);
             Assert(HoverPagePolicy.Pages(s).SequenceEqual(s.Widgets.Where(w=>w.Enabled && HoverPagePolicy.Ids.Contains(w.Id)).Select(w=>w.Id)));
-            Assert(string.Join(",",s.Widgets.Select(w=>w.Id))=="media,volume,timer,focus,clock,weather,system,battery,shortcuts,stopwatch,files,notes,tasks,clips,calendar,awake,voice,power" && s.Widgets.All(w=>w.Enabled!=(w.Id is "voice" or "power")));
+            Assert(string.Join(",",s.Widgets.Select(w=>w.Id))=="media,volume,timer,focus,clock,weather,system,battery,shortcuts,stopwatch,files,notes,tasks,clips,calendar,awake,voice,power,translator" && s.Widgets.All(w=>w.Enabled!=(w.Id is "voice" or "power")));
             Assert(s.AutoCheckUpdates && !s.AutoDownloadUpdates);
-            Assert(s.ClipboardHistory && s.AutoStart && s.DownloadsEnabled && s.DownloadsFolder=="" && s.Monitor=="" && s.RecentColors.Count==0);
+            Assert(!s.ClipboardHistory && s.AutoStart && s.DownloadsEnabled && s.DownloadsFolder=="" && s.Monitor=="" && s.RecentColors.Count==0);
             Assert(s.LyricsEnabled && s.NotificationDelivery=="Both" && s.QuietHours && s.QuietStart==22 && s.QuietEnd==7 && s.NotificationSeconds==10);
             Assert(s.Shortcuts.Count==2 && s.Shortcuts[0].Target=="explorer.exe" && s.Shortcuts[1].Target=="ms-settings:");
-            s.HoverViews[0].Enabled=false;s.Widgets.Clear();Assert(FactoryDefaults.Create().HoverViews[0].Enabled && FactoryDefaults.Create().Widgets.Count==18);
+            s.HoverViews[0].Enabled=false;s.Widgets.Clear();Assert(FactoryDefaults.Create().HoverViews[0].Enabled && FactoryDefaults.Create().Widgets.Count==19);
         });
         Test("App resources retain installer notices, theme and icon after source relocation",()=>
         {
@@ -61,6 +70,7 @@ internal static class SelfTests
         UxCompletionTests.Run(Test);
         AssistantCoreTests.Run(Test);
         AssistantCaptureTests.Run(Test);
+        ProfileSyncTests.Run(Test);
         Stage5Tests.Run((name,pass)=>Test("Stage5: "+name,()=>Assert(pass)));
         InteractionFeatureTests.Run((name,pass)=>Test(name,()=>Assert(pass)));
         WaveformMotionTests.Run((name,pass)=>Test(name,()=>Assert(pass)));
@@ -91,6 +101,24 @@ internal static class SelfTests
         Test("Timer keeps its absolute deadline while UI is closed",()=> {var c=new Countdown();c.Start(120,now);Assert(c.Remaining(now.AddSeconds(70))==50);});
         Test("Pause/resume preserves remaining time",()=> {var c=new Countdown();c.Start(120,now);c.Pause(now.AddSeconds(30));Assert(c.Remaining(now.AddHours(1))==90);c.Resume(now.AddHours(1));Assert(c.Remaining(now.AddHours(1).AddSeconds(20))==70);});
         Test("Continuous progress preserves duration across pause, restart and resume",()=> {var c=new Countdown();c.Start(120,now);Assert(Math.Abs(c.Progress(now.AddSeconds(30.5))-30.5/120)<.0001);c.Pause(now.AddSeconds(30));c=JsonSerializer.Deserialize<Countdown>(JsonSerializer.Serialize(c))!;Assert(c.Progress(now.AddHours(1))==.25);c.Resume(now.AddHours(1));Assert(c.Progress(now.AddHours(1).AddSeconds(30))==.5);});
+        Test("In-process countdown uses uptime, persists an adjusted deadline, and completes once after sleep",()=>
+        {
+            var wall=now;
+            long uptime=5000;
+            var timer=new Countdown();
+            timer.UseMonotonicClock(()=>wall,()=>uptime);
+            timer.Start(120,wall);
+            uptime+=30000;
+            wall=now.AddSeconds(-30);
+            Assert(timer.Remaining(wall)==90 && !timer.Complete(wall));
+            wall=now.AddSeconds(500);
+            Assert(timer.Remaining(wall)==90 && !timer.Complete(wall));
+            timer.Checkpoint(wall);
+            var restarted=JsonSerializer.Deserialize<Countdown>(JsonSerializer.Serialize(timer))!;
+            Assert(restarted.Remaining(wall.AddSeconds(20))==70);
+            uptime+=100000;
+            Assert(timer.Complete(wall,out double overdue) && overdue==10 && !timer.Complete(wall));
+        });
         Test("Legacy sessions have bounded progress without a saved duration",()=> {var c=new Countdown{RemainingSeconds=60,Deadline=now.AddSeconds(30)};Assert(c.Progress(now)==.5 && c.Progress(now.AddHours(2))==1);});
         Test("Sleep past a deadline completes exactly once",()=> {var c=new Countdown();c.Start(60,now);Assert(c.Complete(now.AddHours(2)));Assert(!c.Complete(now.AddHours(3)));Assert(c.Remaining(now.AddHours(3))==0);});
         Test("Reset clears state",()=> {var c=new Countdown();c.Start(60,now,"work");c.Reset();Assert(!c.Running && c.RemainingSeconds==0 && c.Phase=="");});

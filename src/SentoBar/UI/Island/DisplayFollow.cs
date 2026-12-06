@@ -14,6 +14,11 @@ internal sealed class MonitorFollowPolicy
     internal void Reset(){candidate="";since=0;}
     internal static string Target(string[] available,string primary,string mode,string stored,string? followed)
     {string preferred=mode=="Follow"?followed??stored:mode=="Primary"?primary:stored;return Array.Exists(available,name=>name==preferred)?preferred:primary;}
+    internal static bool MatchesSelection(string savedName,string savedIdentity,string name,string identity)
+        =>!string.IsNullOrEmpty(savedIdentity)
+            ?string.Equals(savedIdentity,identity,StringComparison.OrdinalIgnoreCase)
+            :!string.IsNullOrEmpty(savedName) && string.Equals(savedName,name,StringComparison.OrdinalIgnoreCase);
+
     internal static System.Drawing.Point Place(Settings s,System.Drawing.Rectangle bounds,double scale,int width,int height,bool tucked,int paintedWidth=0)
     {
         double compact=s.Width*scale;int painted=paintedWidth>0?paintedWidth:width;
@@ -46,6 +51,7 @@ public sealed partial class OverlayWindow
     private double followDuration;
     private readonly MonitorFollowPolicy followPolicy=new();
     private readonly DispatcherTimer pointerCheck=new(){Interval=TimeSpan.FromMilliseconds(100)};
+    private readonly DispatcherTimer selectedMonitorRetry=new(){Interval=TimeSpan.FromSeconds(2)};
     private Forms.Screen IslandScreen=>Native.ChooseScreen(app.Settings);
     private void InitializeDisplayFollow()
     {
@@ -57,14 +63,41 @@ public sealed partial class OverlayWindow
             Native.SetWindowPos(hwnd,IntPtr.Zero,x,y,0,0,0x0010|0x0001|0x0004);
             if(t>=1){StopFollowSlide();Position();}
         };
-        Closed+=(_,_)=>{followSlide.Stop();pointerCheck.Stop();};
+        selectedMonitorRetry.Tick+=(_,_)=>
+        {
+            Native.RefreshDisplays();
+            if(Native.SelectedDisplay(app.Settings)==null){ConfigureSelectedMonitor();return;}
+            RefreshRuntimeDisplay();
+        };
+        Loaded+=(_,_)=>ConfigureSelectedMonitor();
+        IsVisibleChanged+=(_,_)=>ConfigureSelectedMonitor();
+        Closed+=(_,_)=>{followSlide.Stop();pointerCheck.Stop();selectedMonitorRetry.Stop();};
         pointerCheck.Tick+=(_,_)=>{ResolveFollow();TrackAssistantPointer();CheckHiddenTuckEdge();};
         IsVisibleChanged+=(_,_)=>ConfigureDisplayFollow();
         app.SettingsChanged+=ConfigureDisplayFollow;
         ConfigureDisplayFollow();
     }
+    private void ConfigureSelectedMonitor()
+    {
+        var settings=app.Settings;
+        if(DiagnosticRun || displayRecoveryDisposed || !IsLoaded || settings.DisplayMode!="Selected" ||
+            (settings.Monitor.Length==0 && settings.MonitorIdentity.Length==0))
+        {
+            selectedMonitorRetry.Stop();
+            return;
+        }
+        if(Native.SelectedDisplay(settings) is not { } display)
+        {
+            if(!selectedMonitorRetry.IsEnabled)selectedMonitorRetry.Start();
+            return;
+        }
+        selectedMonitorRetry.Stop();
+        app.RememberSelectedMonitor(display);
+    }
+
     private void ConfigureDisplayFollow()
     {
+        ConfigureSelectedMonitor();
         if(app.Settings.DisplayMode!="Follow"){StopFollowSlide();Native.FollowMonitor=null;}
         if(userHidden || !IsVisible || (app.Settings.DisplayMode!="Follow" && !AssistantPointerTracking && !HiddenTuckHover))
         {

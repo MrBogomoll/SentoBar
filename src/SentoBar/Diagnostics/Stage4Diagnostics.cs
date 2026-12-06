@@ -93,7 +93,7 @@ internal static class Stage4Diagnostics
         app.OpenNotifications();await Task.Delay(200);check("Stage4 requested notification replaces command panel with compact card",island.IsPeeking && !island.IsExpanded);
         island.Collapse();app.Notifications.Clear();settings.NotificationDelivery="Both";app.PostNotice(new("updates","Update available","Fixture version"));check("Stage4 Both queues exactly one island notice",app.Notifications.Count==1);
         settings.NotificationDelivery="Off";app.ChangeSettings();app.PostNotice(new("timer","Off fixture","Suppressed"));check("Stage4 Off clears pending and suppresses notices",app.Notifications.Count==0);
-        settings.NotificationDelivery="Notch";app.ChangeSettings();app.PostNotice(new("failure","Timeout","Ephemeral"));app.Notifications.Tick(DateTimeOffset.UtcNow.AddSeconds(13),false);check("Stage4 pending timeout leaves no history",app.Notifications.Count==0);
+        settings.NotificationDelivery="Notch";app.ChangeSettings();app.PostNotice(new("failure","Timeout","Ephemeral"));app.Notifications.MarkDisplayed();app.Notifications.Tick(DateTimeOffset.UtcNow.AddSeconds(13),false);check("Stage4 displayed alert expires after its configured time",app.Notifications.Count==0);
         var window=new SettingsWindow(app);
         try
         {

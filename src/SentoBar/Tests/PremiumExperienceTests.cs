@@ -35,6 +35,7 @@ internal static class PremiumExperienceTests
         test("Notification lifetime is configurable and keeps busy details available",()=>
         {
             var now=DateTimeOffset.UtcNow;var manager=new InternalNotifications();manager.Post(new Settings(),new("timer","Done","Fixture"),false,_=>{},now);
+            manager.MarkDisplayed(now);
             manager.Tick(now.AddSeconds(5),false,20);Assert(manager.Count==1);manager.Tick(now.AddSeconds(21),true,20);Assert(manager.Count==1);manager.Tick(now.AddSeconds(40),false,20);Assert(manager.Count==1);manager.Tick(now.AddSeconds(42),false,20);Assert(manager.Count==0);
         });
         test("Layout exports include ambient appearance and exclude snooze and quiet schedules",()=>

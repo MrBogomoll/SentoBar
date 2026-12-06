@@ -64,7 +64,7 @@ internal static class ReactiveAmbientTests
             var s=new Settings{AmbientScope="Selected widgets",AmbientWidgets=new(){"notes","tasks"},AmbientColorSource="Custom color",AmbientCustomColor="#ABCDEF",AmbientAudioResponse="Punchy",AmbientSensitivity=2.2};
             var target=new Settings();CustomizationProfile.Import(CustomizationProfile.Export(s),target);
             Assert(target.AmbientScope==s.AmbientScope && target.AmbientWidgets.SequenceEqual(s.AmbientWidgets) && target.AmbientCustomColor==s.AmbientCustomColor && target.AmbientAudioResponse==s.AmbientAudioResponse && target.AmbientSensitivity==2.2);
-            Assert(PreferenceReset.Categories["Ambience"].Contains(nameof(Settings.AmbientWidgets)) && PremiumPreferences.Keys.Contains(nameof(Settings.AmbientSensitivity)));
+            Assert(PreferenceReset.Categories["Appearance"].Contains(nameof(Settings.AmbientWidgets)) && PremiumPreferences.Keys.Contains(nameof(Settings.AmbientSensitivity)));
         });
     }
 }

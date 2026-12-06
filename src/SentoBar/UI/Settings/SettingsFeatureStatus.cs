@@ -37,12 +37,14 @@ public sealed partial class SettingsWindow
             app.Assistant.Setup.Chat.Title==Localization.Text("Connection needs attention")?("Needs attention","The last connection check failed. Review the connection and try again.","Review connection"):
             !app.Assistant.Setup.Chat.Verified?("Saved · unchecked","Your connection is saved. Check it before starting a conversation.","Review connection"):("Ready","The selected chat connection has completed a reply.","Open chat"),()=>{if(app.Assistant.Options.Enabled && app.Assistant.Setup.Chat.Verified)app.ShowAssistant();else if(!app.Assistant.Options.Enabled)OpenAiSettings();else{Navigate("AI");aiSettings?.OpenChatSetup();}});
         Row("Voice",()=>app.Assistant.VoiceConnected?("Microphone on","An active voice conversation is using your microphone.","Voice settings"):
+            !app.Assistant.Options.VoiceInputEnabled?("Off","Voice input is off.","Voice settings"):
             !app.Assistant.Options.Enabled?("Off","Voice starts only after you choose to enable and configure AI.","Set up voice"):
             app.Assistant.Speech.Busy?("Downloading","Speech components are being prepared. Progress is in Voice settings.","View progress"):
             app.Assistant.Options.LocalVoice is {Enabled:true,Managed:true,OwnModels:false} && app.Assistant.Setup.Chat.Configured && !app.Assistant.Setup.Voice.Configured?("Model download required","Install the selected listening and speaking pack in Voice setup.","Install models"):
             !app.Assistant.Setup.Voice.Configured?("Needs setup","Choose a voice connection or install your listening and speaking models.","Set up voice"):
             ("Configured · unchecked","Your setup is saved. Check audio or start a conversation to verify it.",app.Assistant.Options.LocalVoice.Enabled?"Check audio":"Open voice"),()=>
             {
+                if(!app.Assistant.Options.VoiceInputEnabled){OpenAiVoiceSettings();return;}
                 if(!app.Assistant.Options.Enabled){OpenAiSettings();return;}
                 if(app.Assistant.Setup.Voice.Configured && !app.Assistant.VoiceConnected && !app.Assistant.Speech.Busy)
                 {

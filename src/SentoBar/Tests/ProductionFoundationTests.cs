@@ -63,7 +63,9 @@ internal static class ProductionFoundationTests
             var settings=new Settings{Width=333,WeatherLatitude=null,WeatherLongitude=null,ClipboardHistory=true,UiLanguage="es",AutoDownloadUpdates=false};
             PreferenceReset.Reset(store,settings,null);
             Assert(settings.ClipboardHistory && settings.UiLanguage=="ru" && !settings.AutoDownloadUpdates,"Reset changed capture consent or missed application preferences.");
-            settings.ClipboardHistory=false;PreferenceReset.Restore(store,settings);
+            settings.ClipboardHistory=false;PreferenceReset.Reset(store,settings,"Clipboard");
+            Assert(!settings.ClipboardHistory,"Resetting clipboard preferences enabled capture without consent.");
+            PreferenceReset.Restore(store,settings);
             Assert(!settings.ClipboardHistory && settings.Width==333 && settings.WeatherLatitude==null && settings.WeatherLongitude==null && settings.UiLanguage=="es" && !settings.AutoDownloadUpdates,"Restore changed consent or nullable preferences.");
             var node=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(store.DirectoryPath,"preference-backup.json")))!;
             node.AsObject().Remove("WeatherLatitude");File.WriteAllText(Path.Combine(store.DirectoryPath,"preference-backup.json"),node.ToJsonString());

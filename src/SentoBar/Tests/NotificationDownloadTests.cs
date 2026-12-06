@@ -21,7 +21,7 @@ internal static class NotificationDownloadTests
             s.NotifyTimer=false;Post("timer");Assert(manager.Count==1 && windows==2);
             s.NotificationDelivery="Off";Post("failure");Assert(manager.Count==1 && windows==2);
             s.NotificationDelivery="Notch";for(int i=0;i<20;i++)Post("failure");Assert(manager.Count==10);
-            manager.Tick(now.AddHours(1),true);Assert(manager.Count==10);manager.Tick(now.AddHours(1).AddSeconds(13),false);Assert(manager.Count==9);
+            manager.MarkDisplayed(now);manager.Tick(now.AddHours(1),true);Assert(manager.Count==10);manager.Tick(now.AddHours(1).AddSeconds(13),false);Assert(manager.Count==9);
             manager.Clear();manager.Post(s,new("downloads","one","inferred",new[]{"a"}),false,_=>{},now);manager.Post(s,new("downloads","two","inferred",new[]{"a","b"}),false,_=>{},now.AddSeconds(1));Assert(manager.Count==1 && manager.Current!.Files!.SequenceEqual(new[]{"a","b"}));
             manager.Tick(now.AddMinutes(1),true);manager.Post(s,new("downloads","later burst","inferred",new[]{"c"}),false,_=>{},now.AddMinutes(1));Assert(manager.Count==2);
             s.NotificationDelivery="Both";manager.Post(s,new("failure","failure","delivery"),false,_=>throw new IOException(),now);Assert(manager.Count==3);

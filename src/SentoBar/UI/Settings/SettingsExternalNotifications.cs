@@ -6,7 +6,7 @@ namespace SentoBar;
 
 public sealed partial class SettingsWindow
 {
-    private void ExternalNotificationSettings()
+    private FrameworkElement ExternalNotificationSettings()
     {
         var s=app.Settings;
         // Live state, not help text: a distinct brush keeps it visible in the essentials view.
@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow
         void Refresh()
         {
             string watcher=app.ExternalNotifications?.Status??"Off";
-            status.Text=!s.ExternalNotifications?Localization.Text("Off · nothing is read from Windows."):watcher switch
+            status.Text=!s.ExternalNotifications?"":watcher switch
             {
                 "On"=>Localization.Text("On · new alerts from other apps appear in the notification center."),
                 "Blocked by Windows"=>Localization.Text("Windows is blocking access. Allow notification access for apps, then turn this on again."),
@@ -27,6 +27,7 @@ public sealed partial class SettingsWindow
             };
             privacy.Visibility=watcher=="Blocked by Windows" && s.ExternalNotifications?Visibility.Visible:Visibility.Collapsed;
             options.Visibility=s.ExternalNotifications?Visibility.Visible:Visibility.Collapsed;
+            status.Visibility=ShowWhen(s.ExternalNotifications && watcher!="On");
         }
         async void LoadApps()
         {
@@ -43,16 +44,17 @@ public sealed partial class SettingsWindow
                 apps.Children.Add(toggle);
             }
         }
-        var enable=Check("Show notifications from other apps",s.ExternalNotifications,v=>{s.ExternalNotifications=v;Dispatcher.BeginInvoke(()=>{Refresh();if(v)LoadApps();});});
-        options.Children.Add(Check("Pop up on the island",s.ExternalNotificationPopup,v=>s.ExternalNotificationPopup=v));
-        options.Children.Add(Check("Show message text in pop-ups",s.ExternalNotificationText,v=>s.ExternalNotificationText=v));
-        options.Children.Add(Check("Show during quiet hours",s.ExternalNotificationQuietHours,v=>s.ExternalNotificationQuietHours=v));
+        var enable=LineToggle("Show notifications from other apps","Show notifications from other apps",s.ExternalNotifications,v=>{s.ExternalNotifications=v;Dispatcher.BeginInvoke(()=>{Refresh();if(v)LoadApps();});});
+        options.Children.Add(LineToggle("Pop up on the island","Pop up on the island",s.ExternalNotificationPopup,v=>s.ExternalNotificationPopup=v));
+        options.Children.Add(LineToggle("Show message text in pop-ups","Show message text in pop-ups",s.ExternalNotificationText,v=>s.ExternalNotificationText=v));
+        options.Children.Add(LineToggle("Show during quiet hours","Show during quiet hours",s.ExternalNotificationQuietHours,v=>s.ExternalNotificationQuietHours=v));
         options.Children.Add(appsLabel);options.Children.Add(apps);
-        page.Children.Add(Section("Other apps",enable,status,privacy,options,
-            UI.Caption("SentoBar reads the alerts Windows already shows from apps such as Claude, ChatGPT or Telegram, checks for new ones every 1.5 seconds while this is on, and keeps them only for this session. Reply buttons from the original notification stay in Windows; use Open app to answer.",11,UI.Muted)));
+        var block=PanelRows(enable,status,privacy,options);
+        block.Tag="Other apps";
         void Changed()=>Dispatcher.BeginInvoke(Refresh);
         // Follow the watcher only while this section is on screen.
         if(app.ExternalNotifications is {} watcher){watcher.StatusChanged+=Changed;status.Unloaded+=(_,_)=>watcher.StatusChanged-=Changed;}
         Refresh();if(s.ExternalNotifications)LoadApps();
+        return block;
     }
 }

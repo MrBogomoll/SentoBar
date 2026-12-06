@@ -1,0 +1,20 @@
+{
+  "Enter text to translate.": "Введите текст для перевода.",
+  "The translation limit is 5,000 characters per request.": "За один раз можно перевести до 5 000 символов.",
+  "Choose valid translation languages.": "Выберите языки перевода.",
+  "Enter a valid translation API key.": "Введите действующий API-ключ переводчика.",
+  "The translator returned an empty response.": "Переводчик вернул пустой ответ.",
+  "The translator took too long to respond. Try again.": "Переводчик не ответил вовремя. Попробуйте ещё раз.",
+  "Could not reach the translator. Check your internet connection.": "Не удалось связаться с переводчиком. Проверьте подключение к интернету.",
+  "The translator returned an unreadable response.": "Не удалось прочитать ответ переводчика.",
+  "Check your Google Cloud API key.": "Проверьте API-ключ Google Cloud.",
+  "Enable Cloud Translation API in your Google Cloud project.": "Включите Cloud Translation API в проекте Google Cloud.",
+  "Enable billing in your Google Cloud project.": "Подключите оплату в проекте Google Cloud.",
+  "The translator's usage limit was reached. Try again later.": "Исчерпан лимит переводов. Попробуйте позже.",
+  "The translator rejected the request. Check the languages and provider settings.": "Переводчик отклонил запрос. Проверьте языки и настройки подключения.",
+  "The translator denied access. Check your API key and cloud project permissions.": "Переводчик отказал в доступе. Проверьте API-ключ и права в облачном проекте.",
+  "The translator is unavailable. Try again later.": "Переводчик недоступен. Попробуйте позже.",
+  "Could not open the saved translation key. Enter it again.": "Не удалось прочитать сохранённый ключ переводчика. Введите его снова.",
+  "Could not save the translation key.": "Не удалось сохранить ключ переводчика.",
+  "Could not remove the saved translation key.": "Не удалось удалить сохранённый ключ переводчика."
+}

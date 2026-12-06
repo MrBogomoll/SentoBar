@@ -1,0 +1,17 @@
+{
+  "The offline translation download timed out. Try again.": "Время скачивания офлайн-переводчика истекло. Попробуйте ещё раз.",
+  "Could not download the offline translation pack. Check your internet connection and try again.": "Не удалось скачать пакет офлайн-перевода. Проверьте подключение к интернету и попробуйте ещё раз.",
+  "Download this language pair to translate offline.": "Скачайте эту языковую пару, чтобы переводить без интернета.",
+  "Enter up to {0} characters for offline translation.": "Для офлайн-перевода введите до {0} символов.",
+  "The offline model returned an empty translation.": "Офлайн-модель вернула пустой перевод.",
+  "Offline translation took too long. Try a shorter text.": "Офлайн-перевод занял слишком много времени. Попробуйте сократить текст.",
+  "Offline translation requires a 64-bit Intel or AMD PC.": "Для офлайн-перевода нужен 64-битный ПК с процессором Intel или AMD.",
+  "This language pair is unavailable offline.": "Эта языковая пара недоступна офлайн.",
+  "Checking the offline translation engine…": "Проверка движка офлайн-перевода…",
+  "Could not start the offline translation engine. Check that Microsoft Visual C++ Redistributable (x64) is installed.": "Не удалось запустить движок офлайн-перевода. Проверьте, установлен ли Microsoft Visual C++ Redistributable (x64).",
+  "Installing the offline language pack…": "Установка языкового пакета…",
+  "Download size differs from the offline translation catalog.": "Размер файла отличается от указанного в каталоге офлайн-перевода.",
+  "Downloading {0} · {1:0.0} / {2:0.0} MB": "Загрузка {0} · {1:0.0} / {2:0.0} МБ",
+  "Could not start the offline translation engine.": "Не удалось запустить движок офлайн-перевода.",
+  "The offline translation engine could not translate this text. Try again.": "Офлайн-движок не смог перевести этот текст. Попробуйте ещё раз."
+}

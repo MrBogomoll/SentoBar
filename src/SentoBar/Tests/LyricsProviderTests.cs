@@ -60,10 +60,35 @@ internal static class LyricsProviderTests
                 Assert(rejected && blocked.Calls==1);
             }
         }).GetAwaiter().GetResult());
-        test("QQ lyrics preserve real line timestamps and remove word durations",()=>
+        test("Karaoke preserves QQ word starts and durations",()=>
         {
             string lrc=TimedLyricsDocument.ToLrc("<QrcInfos><LyricInfo><Lyric_1 LyricContent='[1000,1000]Hello(1000,200) world(1200,500) [3000,500]Again(3000,500)'/></LyricInfo></QrcInfos>");
             var lines=LyricTiming.Parse(lrc);Assert(lines.Length==2 && lines[0].At==1 && lines[0].Text=="Hello world" && lines[1].At==3);
+            var parts=lines[0].Parts!;
+            Assert(parts.Length==2 && parts[0]==new LyricPart(0,5,1,1.2) && parts[1]==new LyricPart(6,5,1.2,1.7));
+        });
+        test("Karaoke preserves TTML syllables, whitespace, and pauses",()=>
+        {
+            string lrc=TimedLyricsDocument.ToLrc("<tt><body><p begin='01:01.100' end='01:04.500'><span begin='01:01.240' end='01:01.625'>Пе</span><span begin='01:01.625' end='01:01.887'>сня</span> <span begin='01:03.321' end='01:04.375'>здесь</span>!</p></body></tt>");
+            var line=LyricTiming.Parse(lrc)[0];var parts=line.Parts!;
+            Assert(line.Text=="Песня здесь!" && parts.Length==3 && parts[2]==new LyricPart(6,5,63.321,64.375));
+            Assert(parts[0].Progress(61.1,64.5)==0 && parts[1].Progress(62.5,64.5)==1 && parts[2].Progress(62.5,64.5)==0);
+            Assert(Math.Abs(parts[0].Progress(61.4325,64.5)-.5)<.00001);
+        });
+        test("Karaoke parses enhanced LRC offsets and retains line-only fallback",()=>
+        {
+            var lines=LyricTiming.Parse("[offset:-300]\n[00:02.000]<00:02.200>Hello <00:02.600>world<00:03.500>\n[00:05.000]A plain timed line");
+            var parts=lines[0].Parts!;
+            Assert(lines.Length==2 && lines[0].At==1.7 && lines[0].Text=="Hello world" && lines[1].Parts==null);
+            Assert(parts.Length==2 && Math.Abs(parts[0].Start-1.9)<.00001 && parts[0].End is double next && Math.Abs(next-2.3)<.00001 && parts[1].End==3.2);
+        });
+        test("Karaoke preserves LyricsPlus syllables and provider ELRC",()=>
+        {
+            string json="{\"lyrics\":[{\"time\":1000,\"text\":\"First word!\",\"syllabus\":[{\"time\":1100,\"duration\":150,\"text\":\"First \"},{\"time\":1450,\"duration\":800,\"text\":\"word\"}]}]}";
+            var line=LyricTiming.Parse(LyricsService.ProviderDocument(json)).Single();
+            Assert(line.Text=="First word!" && line.Parts is {Length:2} parts && parts[1]==new LyricPart(6,4,1.45,2.25));
+            string enhanced="{\"lrc\":\"[00:01]Plain\",\"elrc\":\"[00:01]<00:01.100>Timed\"}";
+            Assert(LyricTiming.Parse(LyricsService.ProviderDocument(enhanced)).Single().Parts is {Length:1});
         });
         test("All fourteen requested lyrics sources have unique identities",()=>Assert(LyricsProviders.Names.Length==14 && LyricsProviders.Names.Distinct().Count()==14));
         test("A failed PaxSenix catalogue edition preserves other successful matches",()=>Task.Run(async()=>

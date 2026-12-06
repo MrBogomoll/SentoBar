@@ -146,7 +146,7 @@ internal sealed partial class AssistantProviderSettings
         saveManagedPack=UsePack;Voices();
         foreach(var row in profileRows)row.Button.Click+=(_,_)=>{if(service.Hardware is {} h && SpeechCatalog.ProfilePack(h,row.Profile,Language(),Preference()) is {} pack)SelectPack(pack);};
         scan.Click+=async(_,_)=>await Scan();recommended.Click+=(_,_)=>Recommend();asr.SelectionChanged+=(_,_)=>{savedMessage=null;Refresh();};tts.SelectionChanged+=(_,_)=>{savedMessage=null;Refresh();};language.SelectionChanged+=(_,_)=>{Voices();Recommend();Refresh();};priority.SelectionChanged+=(_,_)=>{Recommend();Refresh();};gpu.Checked+=(_,_)=>Refresh();gpu.Unchecked+=(_,_)=>Refresh();catalogue.Expanded+=(_,_)=>Refresh();profileList.Expanded+=(_,_)=>Refresh();
-        install.Click+=async(_,_)=>{if(asr.SelectedItem is not SpeechAsrModel a || tts.SelectedItem is not SpeechTtsModel t)return;bool useGpu=service.Hardware?.UseGpu(a)==true && gpu.IsChecked==true;savedMessage=null;if(!service.Installed(a,t,useGpu)){ai.StopSession();if(!await service.Install(a,t,useGpu)){savedMessage=service.Status;Refresh();return;}}UsePack();};
+        install.Click+=async(_,_)=>{if(asr.SelectedItem is not SpeechAsrModel a || tts.SelectedItem is not SpeechTtsModel t)return;bool useGpu=service.Hardware?.UseGpu(a)==true && gpu.IsChecked==true;savedMessage=null;if(!service.Installed(a,t,useGpu)){ai.StopVoiceForConfiguration();if(!await service.Install(a,t,useGpu)){savedMessage=service.Status;Refresh();return;}}UsePack();};
         bool initialized=false;
         async System.Threading.Tasks.Task Open()
         {

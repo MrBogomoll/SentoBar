@@ -42,7 +42,7 @@ public sealed partial class SettingsWindow
     {
         bool visible=IsVisible && WindowState!=WindowState.Minimized;
         bool live=app.Settings.LiveActivity && app.Media.Playing;
-        bool work=Motion.Enabled && Motion.Enabled && (previewStage.IsVisible && (previewContent=="Drop zone" || live && hasPreviewWave) || live && AudioSignalVisible);
+        bool work=Motion.Enabled && (previewStage.IsVisible && (previewContent=="Drop zone" || live && hasPreviewWave) || live && AudioSignalVisible);
         if(!visible || !work){bool settle=previewRendering && visible;StopPreviewRendering();if(settle)RunPreviewFrame();return;}
         if(previewRendering)return;previewRendering=true;previewPacer.Reset();lastPreviewFrame=previewClock.Elapsed.TotalSeconds;CompositionTarget.Rendering+=PreviewDisplayFrame;
     }

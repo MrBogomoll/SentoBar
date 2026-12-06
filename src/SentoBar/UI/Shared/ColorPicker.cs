@@ -22,7 +22,7 @@ internal sealed class ColorPicker : StackPanel
     private readonly Border sample=new(){Width=28,Height=28,CornerRadius=new(7),Margin=new(0,0,10,0)};
     internal string Value=>Format(color);
 
-    internal ColorPicker(string name,string initial,string[] presets,System.Collections.Generic.IEnumerable<string> colors,Action<string> changed,Action<string> committed)
+    internal ColorPicker(string name,string initial,string[] presets,System.Collections.Generic.IEnumerable<string> colors,Action<string> changed,Action<string> committed,string? rowLabel=null)
     {
         chosen.SetResourceReference(TextBlock.ForegroundProperty,"ControlText");this.presets=presets;this.changed=changed;this.committed=committed;color=(Color)ColorConverter.ConvertFromString(initial);
         var top=new DockPanel();
@@ -47,10 +47,21 @@ internal sealed class ColorPicker : StackPanel
         }
         var editor=new StackPanel{Visibility=Visibility.Collapsed};editor.Children.Add(detail);
         var header=new DockPanel();header.Children.Add(sample);var arrow=Icons.Create("chevron",9,UI.Muted);arrow.Margin=new(10,0,0,0);DockPanel.SetDock(arrow,Dock.Right);header.Children.Add(arrow);header.Children.Add(chosen);
-        var choose=UI.Button(Localization.Format("{0} color picker",Localization.Text(name)),()=>{editor.Visibility=editor.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;});choose.Content=header;choose.HorizontalContentAlignment=HorizontalAlignment.Stretch;choose.Padding=new(10,8,10,8);choose.Margin=new(0,0,0,8);choose.ToolTip=Localization.Format("Choose {0} · color field, hue and optional HEX/RGB",Localization.Text(name));Children.Add(choose);Children.Add(editor);
+        var choose=UI.Button(Localization.Format("{0} color picker",Localization.Text(name)),()=>{editor.Visibility=editor.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;});choose.Content=header;choose.HorizontalContentAlignment=HorizontalAlignment.Stretch;choose.Padding=new(10,8,10,8);choose.Margin=new(0,0,0,8);choose.ToolTip=Localization.Format("Choose {0} · color field, hue and optional HEX/RGB",Localization.Text(name));
+        if(rowLabel==null)Children.Add(choose);
+        else
+        {
+            System.Windows.Automation.AutomationProperties.SetAutomationId(choose,name);
+            header.Children.Remove(sample);
+            sample.Width=32;sample.Height=16;sample.Margin=new(0);sample.CornerRadius=new(3);
+            choose.Content=sample;choose.Padding=new(5);choose.MinHeight=28;choose.HorizontalContentAlignment=HorizontalAlignment.Center;
+            Children.Add(SettingsWindow.SettingRow(UI.Caption(rowLabel,12),choose,48));
+        }
+        Children.Add(editor);
         var values=new StackPanel{Margin=new(0,10,0,0)};values.Children.Add(top);channels.Margin=new(0,10,0,0);values.Children.Add(channels);numeric.Content=values;editor.Children.Add(numeric);
-        var palette=new WrapPanel();foreach(string value in presets)palette.Children.Add(Swatch(name,value));Children.Add(palette);
-        recent.Margin=new(0,5,0,0);Children.Add(recent);SetRecent(name,colors);var initialHsv=ToHsv(color);field.Hue=initialHsv.hue;field.Saturation=initialHsv.saturation;field.Value=initialHsv.value;Sync();
+        var swatchHost=rowLabel==null?(StackPanel)this:editor;
+        var palette=new WrapPanel();foreach(string value in presets)palette.Children.Add(Swatch(name,value));swatchHost.Children.Add(palette);
+        recent.Margin=new(0,5,0,0);swatchHost.Children.Add(recent);SetRecent(name,colors);var initialHsv=ToHsv(color);field.Hue=initialHsv.hue;field.Saturation=initialHsv.saturation;field.Value=initialHsv.value;Sync();
     }
     private Button Swatch(string name,string value)
     {

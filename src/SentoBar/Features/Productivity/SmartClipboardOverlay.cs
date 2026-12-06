@@ -33,14 +33,6 @@ public sealed partial class OverlayWindow
         clipboardScroll=null;clipboardWheelOffset=double.NaN;clipboardHeader=panel;
         var heading=UI.Heading(Localization.Text("Smart clipboard"),18);
         heading.Margin=new(0,0,0,6);
-        if(!p.ClipboardEnabled)
-        {
-            panel.Children.Add(heading);
-            selectedClipId=null;
-            var intro=UI.Text(Localization.Text("History is off. Enable it to save the text and images you copy next, only on this device."),12,UI.Muted);
-            intro.Margin=new(0,10,0,12);panel.Children.Add(intro);
-            panel.Children.Add(UI.Button(Localization.Text("Enable history"),()=>{app.Settings.ClipboardHistory=true;app.ChangeSettings();},true));return;
-        }
         var header=new DockPanel{Margin=new(0,0,0,5)};
         var count=UI.Text(p.Clips.Count+Localization.Text(" items"),11,UI.Muted);
         count.Margin=new(10,0,0,0);
@@ -54,11 +46,21 @@ public sealed partial class OverlayWindow
         var pause=new CheckBox{Content=UI.Caption("Pause capture",12),IsChecked=p.ClipboardPaused,Style=(Style)FindResource("SettingsSwitch"),MinHeight=30,Margin=new(0,0,8,0)};
         UI.Named(pause,Localization.Text("Pause capture"));
         pause.Click+=(_,_)=>p.ClipboardPaused=pause.IsChecked==true;
-        var more=MinimalWidgets.More(Localization.Text("Clipboard actions"),(Localization.Text("Clear history"),()=>MutateUtility(p.ClearClips)),(Localization.Text("Turn off"),()=>{app.Settings.ClipboardHistory=false;app.ChangeSettings();}));
+        (string Label,Action Run) clear=(Localization.Text("Clear history"),()=>app.ConfirmClearClipboardHistory(this));
+        var more=p.ClipboardEnabled
+            ? MinimalWidgets.More(Localization.Text("Clipboard actions"),clear,(Localization.Text("Turn off recording"),()=>{app.Settings.ClipboardHistory=false;app.ChangeSettings();}))
+            : MinimalWidgets.More(Localization.Text("Clipboard actions"),clear);
         var toolbar=new DockPanel{Margin=new(0,0,0,9)};
         DockPanel.SetDock(more,Dock.Right);
         toolbar.Children.Add(more);
-        toolbar.Children.Add(pause);
+        if(p.ClipboardEnabled)toolbar.Children.Add(pause);
+        else
+        {
+            var enable=UI.CaptionButton("Enable clipboard recording",()=>{app.Settings.ClipboardHistory=true;app.ChangeSettings();});
+            enable.Margin=new(0);
+            enable.HorizontalAlignment=HorizontalAlignment.Left;
+            toolbar.Children.Add(enable);
+        }
         panel.Children.Add(toolbar);
         Button ActionButton(string text,Action action)
         {
@@ -73,7 +75,7 @@ public sealed partial class OverlayWindow
         if(!clips.Any(c=>c.Id==selectedClipId))selectedClipId=null;
         foreach(var item in clips)content.Children.Add(ClipboardTile(item,clipboardThumbnails));
         SizeClipboardViewport();
-        if(clips.Length==0){var empty=UI.Text(Localization.Text("Your next copied item will appear here."),12,UI.Muted);empty.Margin=new(0,12,0,0);content.Children.Add(empty);return;}
+        if(clips.Length==0){var empty=UI.Caption(p.ClipboardEnabled?"Your next copied item will appear here.":"Clipboard recording is off.",12,UI.Muted);empty.Margin=new(0,12,0,0);content.Children.Add(empty);return;}
         var selected=clips.FirstOrDefault(c=>c.Id==selectedClipId);if(selected==null)return;
         var detail=SmartClipboard.Classify(selected);
         var section=new StackPanel{Tag="clip-detail",Margin=new(0,12,0,0)};content.Children.Insert(0,section);
@@ -103,7 +105,6 @@ public sealed partial class OverlayWindow
         {
             Preview(detail.Kind==SmartClipKind.Link?Localization.Text("Original link"):Localization.Text("Original text"),selected.Text);
             actions.Children.Add(ActionButton(detail.Kind==SmartClipKind.Link?Localization.Text("Copy original"):Localization.Text("Copy"),()=>Copy()));
-            if(detail.Kind==SmartClipKind.Text)actions.Children.Add(ActionButton(Localization.Text("Copy plain text"),()=>Copy(selected.Text)));
             if(detail.Kind==SmartClipKind.Color)
             {
                 section.Children.Add(new Border{Height=24,Background=UI.Brush(detail.Hex),CornerRadius=new(4),Margin=new(0,5,0,5)});

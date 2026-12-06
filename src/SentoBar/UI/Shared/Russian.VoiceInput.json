@@ -1,0 +1,18 @@
+{
+  "Voice input": "Голосовой ввод",
+  "Voice input is off.": "Голосовой ввод выключен.",
+  "Turn on voice input in Voice settings.": "Включите голосовой ввод в настройках голоса.",
+  "Use the microphone for conversations, chat dictation and the wake word.": "Микрофон для разговоров, диктовки в чате и фразы активации.",
+  "Voice provider saved.": "Голосовой провайдер сохранён.",
+  "Could not save the voice provider.": "Не удалось сохранить голосового провайдера.",
+  "Voice setup saved. Turn on voice input to start a conversation.": "Настройки голоса сохранены. Чтобы начать разговор, включите голосовой ввод.",
+  "Enable voice input…": "Включить голосовой ввод…",
+  "Finished messages are saved on this PC.": "Завершённые сообщения сохраняются на этом ПК.",
+  "Delete this saved chat and discard the unsent draft and attachments?": "Удалить сохранённый чат вместе с неотправленным текстом и вложениями?",
+  "An image was not saved in chat history.": "Изображение не сохранилось в истории чата.",
+  "Starting wake listening downloads a lightweight model ({0}). You can remove it in Models.": "При включении ожидания фразы загрузится лёгкая модель ({0}). Её можно удалить в разделе «Модели».",
+  "Downloading the lightweight wake model ({0})…": "Загрузка лёгкой модели для фразы ({0})…",
+  "Lightweight Sento wake model": "Лёгкая модель для фразы «Сенто»",
+  "Uninstall lightweight Sento wake model": "Удалить лёгкую модель для фразы «Сенто»",
+  "Remove the lightweight model ({0}) and turn off the wake word? Your conversation models are kept.": "Удалить лёгкую модель ({0}) и выключить фразу активации? Модели для разговора сохранятся."
+}

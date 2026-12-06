@@ -74,6 +74,9 @@ public sealed partial class Settings
     public bool MonitorProcesses { get; set; }=true;
     public List<WidgetSetting> HoverViews { get; set; }=new[]{"media","timer","focus","calendar","notes","files","system"}.Select(id=>new WidgetSetting{Id=id,Enabled=id!="system"}).ToList();
     public bool ClipboardHistory { get; set; }
+    public string TranslationProvider { get; set; }="Offline";
+    public bool GoogleTranslationUseApi { get; set; }
+    public bool YandexTranslationUseApi { get; set; }
     public List<WidgetSetting> Tools {get;set;}=ToolNames.Keys.Select(id=>new WidgetSetting{Id=id}).ToList();
     public static readonly Dictionary<string,string> ToolNames=new(){["files"]="File shelf",["notes"]="Notes",["tasks"]="Tasks",["clips"]="Clipboard",["calendar"]="Calendar",["awake"]="Keep awake",["power"]="Power plan",["weather"]="Weather"};
     public bool ToolEnabled(string id)=>Widgets.FirstOrDefault(t=>t.Id==id)?.Enabled ?? (Widgets.Any(w=>w.Id=="tools" && w.Enabled) && Tools.Any(t=>t.Id==id && t.Enabled));
@@ -88,6 +91,7 @@ public sealed partial class Settings
     public double Horizontal { get; set; } = 50;
     public double Top { get; set; } = 0;
     public string Monitor { get; set; } = "";
+    public string MonitorIdentity {get;set;}="";
     public string DisplayMode {get;set;}="";
     public string Background { get; set; } = "#000000";
     public string Accent { get; set; } = "#FFFFFF";
@@ -137,7 +141,7 @@ public sealed partial class Settings
     {
         ["voice"]="Sento voice", ["media"]="Media", ["volume"]="Volume", ["timer"]="Timer", ["stopwatch"]="Stopwatch", ["focus"]="Focus mode",
         ["clock"]="Clock & date", ["system"]="System monitor", ["battery"]="Battery", ["shortcuts"]="Shortcuts",["tools"]="Everyday tools",
-        ["files"]="File shelf",["notes"]="Notes",["tasks"]="Tasks",["clips"]="Clipboard",["calendar"]="Calendar",["awake"]="Keep awake",["power"]="Power plan",["weather"]="Weather"
+        ["files"]="File shelf",["notes"]="Notes",["tasks"]="Tasks",["clips"]="Clipboard",["calendar"]="Calendar",["awake"]="Keep awake",["power"]="Power plan",["weather"]="Weather",["translator"]="Translator"
     };
     public static List<WidgetSetting> Defaults() => Names.Keys.Where(id=>id!="tools").Select(id => new WidgetSetting { Id=id,Enabled=id is not ("stopwatch" or "voice" or "power") }).ToList();
     public void Normalize()
@@ -159,7 +163,8 @@ public sealed partial class Settings
         AnimationMs=Clamp(AnimationMs,0,600,420);
         PanelWidth=Clamp(PanelWidth,300,960,384);PanelMaxHeight=Clamp(PanelMaxHeight,240,1100,408);PanelPadding=Clamp(PanelPadding,16,40,32);PanelScale=Clamp(PanelScale,.85,1.25,1);SectionGap=Clamp(SectionGap,8,28,18);
         HoverWidth=Clamp(HoverWidth,300,760,350);HoverHeight=Clamp(HoverHeight,184,440,192);HoverDelayMs=Math.Clamp(HoverDelayMs,80,900);HoverDetailDelayMs=Math.Clamp(HoverDetailDelayMs,200,1200);SwipeDistance=Clamp(SwipeDistance,24,100,48);GlassStrength=Clamp(GlassStrength,0,1,1);
-        var hoverIds=HoverPagePolicy.Ids;HoverViews=(HoverViews??new()).Where(v=>v!=null && hoverIds.Contains(v.Id)).DistinctBy(v=>v.Id).ToList();foreach(var id in hoverIds)if(!HoverViews.Any(v=>v.Id==id))HoverViews.Add(new(){Id=id,Enabled=id is not ("system" or "clips" or "tasks" or "stopwatch")});
+        var hoverIds=HoverPagePolicy.Ids;HoverViews=(HoverViews??new()).Where(v=>v!=null && hoverIds.Contains(v.Id)).DistinctBy(v=>v.Id).ToList();foreach(var id in hoverIds)if(!HoverViews.Any(v=>v.Id==id))HoverViews.Add(new(){Id=id,Enabled=id is not ("system" or "clips" or "tasks" or "stopwatch" or "translator")});
+        if(TranslationProvider is not ("Google" or "Yandex" or "Offline"))TranslationProvider="Offline";
         Tools=(Tools??new()).Where(t=>t!=null && ToolNames.ContainsKey(t.Id)).DistinctBy(t=>t.Id).ToList();foreach(var id in ToolNames.Keys)if(!Tools.Any(t=>t.Id==id))Tools.Add(new(){Id=id});
         if(Performance is not ("Auto" or "Hemat" or "Maksimal"))Performance="Auto";
         if(WheelAction is not ("volume" or "pages" or "none"))WheelAction="volume";
@@ -200,6 +205,7 @@ public sealed partial class Settings
         NormalizeMediaUx();NormalizePremium();NormalizeFlexible();
         Shortcuts=(Shortcuts ?? new()).Where(s=>s!=null && !string.IsNullOrWhiteSpace(s.Name) && !string.IsNullOrWhiteSpace(s.Target)).Take(ShortcutService.MaximumShortcuts).ToList();
         Monitor ??= "";
+        MonitorIdentity=MonitorIdentity?.Length<=128?MonitorIdentity:"";
         if(DisplayMode is not ("Primary" or "Selected" or "Follow"))DisplayMode=Monitor.Length>0?"Selected":"Primary";
     }
     public static bool ValidColor(string? value) => value!=null && System.Text.RegularExpressions.Regex.IsMatch(value,"^#[0-9a-fA-F]{6}$");
@@ -207,27 +213,85 @@ public sealed partial class Settings
 
 public sealed class Countdown
 {
+    private DateTimeOffset? deadline;
+    private Func<DateTimeOffset>? wallClock;
+    private Func<long>? steadyClock;
+    private double remainingAtAnchor;
+    private long steadyAnchor;
+
     [JsonIgnore] public Guid RunId { get; private set; }
-    public DateTimeOffset? Deadline { get; set; }
+    public DateTimeOffset? Deadline
+    {
+        get=>deadline;
+        set
+        {
+            deadline=value;
+            AnchorSteadyClock();
+        }
+    }
     public double RemainingSeconds { get; set; }
     public double DurationSeconds { get; set; }
     public string Phase { get; set; } = "";
-    [JsonIgnore] public bool Running => Deadline.HasValue;
-    public double Remaining(DateTimeOffset now) => Math.Max(0,Deadline.HasValue ? (Deadline.Value-now).TotalSeconds : RemainingSeconds);
+    [JsonIgnore] public bool Running=>Deadline.HasValue;
+
+    internal void UseMonotonicClock(Func<DateTimeOffset> wall,Func<long> steady)
+    {
+        wallClock=wall;
+        steadyClock=steady;
+        AnchorSteadyClock();
+    }
+
+    private void AnchorSteadyClock()
+    {
+        if(deadline is not {} end || steadyClock==null || wallClock==null)return;
+        steadyAnchor=steadyClock();
+        remainingAtAnchor=(end-wallClock()).TotalSeconds;
+    }
+
+    private double SecondsUntilEnd(DateTimeOffset now)
+    {
+        if(deadline is not {} end)return RemainingSeconds;
+        return steadyClock==null?(end-now).TotalSeconds:
+            remainingAtAnchor-(steadyClock()-steadyAnchor)/1000d;
+    }
+
+    // Persist a wall-clock estimate for the next process while this process keeps
+    // counting elapsed uptime, including time spent asleep.
+    internal void Checkpoint(DateTimeOffset now)
+    {
+        if(Running && steadyClock!=null)deadline=now.AddSeconds(SecondsUntilEnd(now));
+    }
+
+    public double Remaining(DateTimeOffset now)=>Math.Max(0,SecondsUntilEnd(now));
     public void Start(double seconds,DateTimeOffset now,string phase="",bool preserveRunId=false)
-    { if(!preserveRunId)RunId=Guid.NewGuid();DurationSeconds=RemainingSeconds=Math.Max(1,seconds); Deadline=now.AddSeconds(RemainingSeconds); Phase=phase; }
+    {
+        if(!preserveRunId)RunId=Guid.NewGuid();
+        DurationSeconds=RemainingSeconds=seconds>0?seconds:1;
+        Deadline=now.AddSeconds(RemainingSeconds);
+        Phase=phase;
+    }
     internal TimeSpan? UntilDisplayChanges(DateTimeOffset now)
     {
-        if(Deadline is not {} end)return null;
-        long remaining=(end-now).Ticks;
+        if(!Running)return null;
+        long remaining=TimeSpan.FromSeconds(SecondsUntilEnd(now)).Ticks;
         return TimeSpan.FromTicks(remaining<=0?0:(remaining-1)%TimeSpan.TicksPerSecond+1);
     }
     public double Progress(DateTimeOffset now) => Math.Clamp(1-Remaining(now)/Math.Max(1,DurationSeconds>0?DurationSeconds:RemainingSeconds),0,1);
     public void Pause(DateTimeOffset now) { RemainingSeconds=Remaining(now); Deadline=null; }
     public void Resume(DateTimeOffset now) { if(RemainingSeconds>0) Deadline=now.AddSeconds(RemainingSeconds); }
     public void Reset() { RunId=Guid.NewGuid();Deadline=null; RemainingSeconds=DurationSeconds=0; Phase=""; }
-    public bool Complete(DateTimeOffset now)
-    { if(!Deadline.HasValue || now<Deadline.Value) return false; Deadline=null; RemainingSeconds=0; return true; }
+    public bool Complete(DateTimeOffset now)=>Complete(now,out _);
+    internal bool Complete(DateTimeOffset now,out double elapsedAfterDeadline)
+    {
+        elapsedAfterDeadline=0;
+        if(!Running)return false;
+        double remaining=SecondsUntilEnd(now);
+        if(remaining>0)return false;
+        elapsedAfterDeadline=-remaining;
+        Deadline=null;
+        RemainingSeconds=0;
+        return true;
+    }
     public string Display(DateTimeOffset now)
     =>FormatSeconds(Remaining(now));
     internal static string FormatSeconds(double seconds)

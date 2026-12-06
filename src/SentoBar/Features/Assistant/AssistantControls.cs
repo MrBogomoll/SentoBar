@@ -61,8 +61,21 @@ internal static class AssistantControls
         menu.Items.Add(Option("Personalization","","notes",app.ShowAssistantPersonalization));
         menu.Items.Add(Option(Localization.Text("Voice settings"),Localization.Text("Models & microphone"),"mic",app.ShowVoiceSettings));
         menu.Items.Add(Option(Localization.Text("Connect Hermes"),Localization.Text("Connect or manage your own agent"),"link",app.ShowHermesSettings));
-        var wake=Option(Localization.Text("Wake word"),Localization.Text("Pause or resume local wake listening"),"mic",()=>{if(app.Assistant.Options.WakeWord.Enabled)app.Assistant.ToggleWakeListening();else app.ShowVoiceSettings();});menu.Items.Add(new Separator());menu.Items.Add(wake);
-        menu.Opened+=(_,_)=>{string label=app.Assistant.Options.WakeWord.Enabled?(app.Assistant.WakeArmed?Localization.Text("Pause wake word"):Localization.Text("Resume wake word")):Localization.Text("Set up wake word…");if(wake.Header is StackPanel header && header.Children[1] is TextBlock text)text.Text=Localization.Text(label);UI.LocalizedName(wake,label);wake.ToolTip=app.Assistant.WakeStatus;};
+        var wake=Option("Wake word","Pause or resume local wake listening","mic",()=>
+        {
+            if(app.Assistant.Options.VoiceInputEnabled && app.Assistant.Options.WakeWord.Enabled)app.Assistant.ToggleWakeListening();
+            else app.ShowVoiceSettings();
+        });
+        menu.Items.Add(new Separator());menu.Items.Add(wake);
+        menu.Opened+=(_,_)=>
+        {
+            var ai=app.Assistant;
+            string label=!ai.Options.VoiceInputEnabled?"Enable voice input…":
+                !ai.Options.WakeWord.Enabled?"Set up wake word…":ai.WakeArmed?"Pause wake word":"Resume wake word";
+            if(wake.Header is StackPanel header && header.Children[1] is TextBlock text)text.Text=Localization.Text(label);
+            UI.LocalizedName(wake,label);
+            wake.ToolTip=ai.Options.VoiceInputEnabled?ai.WakeStatus:Localization.Text(AssistantRuntime.VoiceInputOff);
+        };
         var options=Action("Options","settings",()=>{});
         options.ToolTip=Localization.Text("AI settings, voice setup and Hermes");
         AttachMenu(options,menu);

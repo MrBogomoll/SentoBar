@@ -280,16 +280,17 @@ public static class ProductivityTests
             for(int i=0;i<30;i++)service.IngestText("newer "+i);
             Assert(service.Clips.Count==30 && !service.Clips.Any(c=>c.Id==image.Id) && !File.Exists(image.ImagePath));
         });
-        Check("Productivity: disabling purges history and cache without altering notes",root=>
+        Check("Productivity: disabling stops recording and keeps saved clips and images",root=>
         {
             using(var service=Service(root))
             {
                 service.Note="keep"; service.SetClipboardEnabled(true); service.IngestImage(Png()); service.IngestText("secret");
                 service.ClipboardPaused=true; service.SetClipboardEnabled(false);
-                Assert(!service.ClipboardEnabled && !service.ClipboardPaused && service.Clips.Count==0 && !service.IngestText("ignored"));
+                Assert(!service.ClipboardEnabled && !service.ClipboardPaused && service.Clips.Count==2 && !service.IngestText("ignored"));
+                Assert(service.LoadClipImage(service.Clips.Single(c=>c.Kind=="image"))!=null);
             }
             using var restored=Service(root);
-            Assert(restored.Note=="keep" && restored.Clips.Count==0 && Directory.GetFiles(Path.Combine(root,"clipboard-images")).Length==0);
+            Assert(restored.Note=="keep" && restored.Clips.Count==2 && Directory.GetFiles(Path.Combine(root,"clipboard-images")).Length==1);
         });
         Check("Productivity: restart loads history without enabling capture; disabled cleanup still works",root=>
         {
@@ -297,7 +298,31 @@ public static class ProductivityTests
             using var restored=Service(root);
             Assert(!restored.ClipboardEnabled && restored.Clips.Count==2 && restored.Clips.Count(c=>c.Pinned)==1);
             Assert(!restored.IngestText("no capture")); restored.SetClipboardEnabled(false);
-            Assert(restored.Clips.Count==0 && Directory.GetFiles(Path.Combine(root,"clipboard-images")).Length==0);
+            Assert(restored.Clips.Count==2);
+            Assert(restored.ClearClips() && restored.Clips.Count==0 && Directory.GetFiles(Path.Combine(root,"clipboard-images")).Length==0);
+        });
+        Check("Productivity: clear removes clip text from live and recovery data without affecting other records",root=>
+        {
+            string file=Path.Combine(root,"productivity.json");
+            const string secret="private clipboard text";
+            string fixture=System.Text.Json.JsonSerializer.Serialize(new ProductivityData
+            {
+                Note="preserved draft",
+                Tasks=new(){new(){Text="preserved task"}},
+                Clips=new(){new(){Text=secret,Pinned=true}}
+            });
+            File.WriteAllText(file,fixture);
+            foreach(var suffix in new[]{".last-good.bak",".migration-v0.bak",".backup-original"})
+                File.WriteAllText(file+suffix,fixture.Replace("preserved draft","recovery draft"));
+            using var service=Service(root);
+            Assert(service.ClearClips());
+            Assert(service.Clips.Count==0 && service.Note=="preserved draft" && service.Tasks.Single().Text=="preserved task");
+            foreach(var suffix in new[]{"",".last-good.bak",".migration-v0.bak",".backup-original"})
+            {
+                string contents=File.ReadAllText(file+suffix);
+                Assert(!contents.Contains(secret) && contents.Contains("preserved task") &&
+                    contents.Contains(suffix.Length==0?"preserved draft":"recovery draft"));
+            }
         });
         Check("Productivity: protected settings stop capture and preserve stored history",root=>
         {

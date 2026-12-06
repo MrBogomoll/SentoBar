@@ -71,7 +71,7 @@ internal static class PremiumDiagnostics
                     if(category=="Content")
                     {
                         var grip=Tree(form).OfType<Button>().First(b=>AutomationProperties.GetName(b).StartsWith("Drag to reorder "));grip.BringIntoView();await Task.Delay(30);
-                        Check("Content reorder grips are keyboard discoverable at width "+width,grip.Focusable && grip.IsTabStop && grip.ToolTip?.ToString()?.Contains("Alt+")==true);
+                        Check("Content reorder grips are keyboard discoverable at width "+width,grip.Focusable && grip.IsTabStop && AutomationProperties.GetHelpText(grip).Contains("Alt+"));
                     }
                     if(category=="Launch")
                     {

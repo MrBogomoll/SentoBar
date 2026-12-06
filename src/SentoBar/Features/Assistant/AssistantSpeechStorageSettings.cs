@@ -21,6 +21,38 @@ internal sealed partial class AssistantProviderSettings
         var rows=new List<(string Id,bool Tts,Border Row,TextBlock Detail,Button Remove)>();
         var expander=new Expander{Header=Localization.Text("Installed models · manage storage"),Content=body,Margin=new(0,14,0,10)};
         UI.LocalizedName(expander,"Installed speech models");
+        var wakeModel=new StackPanel();
+        wakeModel.Children.Add(UI.Caption("Lightweight Sento wake model",12));
+        var wakeDetail=UI.Caption("",11,UI.Muted);
+        wakeDetail.Margin=new(0,4,0,8);wakeModel.Children.Add(wakeDetail);
+        var removeWake=AssistantWindow.Pill("Uninstall",()=>{});
+        removeWake.HorizontalAlignment=HorizontalAlignment.Left;
+        UI.LocalizedName(removeWake,"Uninstall lightweight Sento wake model");
+        wakeModel.Children.Add(removeWake);
+        var wakeCard=SpeechCard(wakeModel,12,new(0,6,0,0));
+        wakeCard.Visibility=Visibility.Collapsed;
+        body.Children.Add(wakeCard);
+        removeWake.Click+=async(_,_)=>
+        {
+            if(service.Busy)return;
+            try
+            {
+                long bytes=service.ManagedWakeModelBytes();
+                var message=Localization.Format("Remove the lightweight model ({0}) and turn off the wake word? Your conversation models are kept.",
+                    AssistantSpeechInstall.StorageSize(bytes));
+                if(MessageBox.Show(Window.GetWindow(this),message,Localization.Text("Uninstall speech model"),
+                    MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                bool removed=await ai.UninstallWakeSpeechModel();
+                result.Text=service.Status;
+                Feedback(result.Text,!removed);
+                Refresh();
+            }
+            catch(Exception ex)
+            {
+                result.Text=Localization.Text("Could not uninstall this model. ")+ex.Message;
+                Feedback(result.Text,true);
+            }
+        };
         foreach(var model in SpeechCatalog.Asr)Add(model.Id,model.Name,false);
         foreach(var model in SpeechCatalog.Tts.Where(m=>m.Id!="windows"))Add(model.Id,model.Name,true);
         body.Children.Add(UI.Text(Localization.Text("Windows voices are managed in Windows Settings. Model files you imported from another folder stay in their original location and are not deleted here."),10,UI.Muted));
@@ -44,8 +76,24 @@ internal sealed partial class AssistantProviderSettings
         void Refresh()
         {
             if(!expander.IsExpanded || !expander.IsVisible)return;
-            if(service.Busy){foreach(var row in rows)row.Remove.IsEnabled=false;result.Text=service.Status;return;}
-            int count=0;
+            if(service.Busy)
+            {
+                foreach(var row in rows)row.Remove.IsEnabled=false;
+                removeWake.IsEnabled=false;
+                result.Text=service.Status;return;
+            }
+            bool downloaded=service.HasManagedWakeModel;
+            bool downloading=service.WakeModelDownloading;
+            wakeCard.Visibility=downloaded || downloading?Visibility.Visible:Visibility.Collapsed;
+            removeWake.IsEnabled=downloaded;
+            wakeDetail.Text=downloading?ai.WakeStatus:Localization.Text(service.HasWakeModelCopy?"Installed":"Cached or incomplete download");
+            if(downloaded && !downloading)
+            {
+                try{wakeDetail.Text+=" · "+AssistantSpeechInstall.StorageSize(service.ManagedWakeModelBytes());}
+                catch(Exception ex) when(ex is System.IO.IOException or UnauthorizedAccessException)
+                {wakeDetail.Text+=Localization.Text(" · Storage unavailable");}
+            }
+            int count=wakeCard.Visibility==Visibility.Visible?1:0;
             foreach(var row in rows)
             {
                 bool present=service.HasManagedModel(row.Id,row.Tts);row.Row.Visibility=present?Visibility.Visible:Visibility.Collapsed;row.Remove.IsEnabled=present;

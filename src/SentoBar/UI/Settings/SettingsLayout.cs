@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -15,8 +16,8 @@ public sealed partial class SettingsWindow
     private static string CategoryIcon(string id)=>id switch
     {
         "Home"=>"nav-launch","Appearance"=>"image","Ambience"=>"sun","Motion"=>"nav-focus","Layout"=>"screen","Visibility"=>"eye",
-        "ClosedDock"=>"nav-media","Controls"=>"mouse","WindowAppearance"=>"screen","Widgets" or "Content"=>"nav-tools","Notes"=>"notes","Tasks"=>"notes","Timers"=>"nav-focus","Audio"=>"nav-media","Clipboard"=>"clipboard","Weather"=>"weather","System"=>"nav-status",
-        "Launch"=>"link","AI"=>"chat","Notifications"=>"bell",_=>"nav-settings"
+        "ClosedDock"=>"nav-media","Controls"=>"mouse","WindowAppearance"=>"screen","Widgets" or "Content"=>"nav-tools","Notes"=>"notes","Tasks"=>"notes","Timers"=>"nav-focus","Audio"=>"nav-media","Clipboard"=>"clipboard","Weather"=>"weather","Translator"=>"languages","System"=>"nav-status",
+        "Shelf"=>"folder","Launch"=>"link","AI"=>"chat","Notifications"=>"bell",_=>"nav-settings"
     };
     // Plain-language purpose of each section, shown under its title.
     private static readonly Dictionary<string,string> SectionHints=new()
@@ -52,22 +53,14 @@ public sealed partial class SettingsWindow
     };
     private static FrameworkElement NavigationContent(string icon,string title)
     {
-        var row=new Grid();row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});row.ColumnDefinitions.Add(new());
-        // A lime rail marks the open page.
-        row.Children.Add(new Border{Tag=NavIndicatorTag,Width=3,Height=16,CornerRadius=new(1.5),Background=SettingsTheme.Lime,Margin=new(-8,0,9,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Hidden});
-        var glyph=Icons.Create(icon,21);glyph.Margin=new(0,0,11,0);glyph.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(glyph,1);
+        var row=new Grid();row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});row.ColumnDefinitions.Add(new());
+        var glyph=Icons.Create(icon,21);glyph.Margin=new(0,0,11,0);glyph.VerticalAlignment=VerticalAlignment.Center;
         var shapes=glyph is Viewbox {Child:Canvas canvas}?canvas.Children.OfType<Shape>():glyph is Shape single?new[]{single}:Enumerable.Empty<Shape>();
         foreach(var shape in shapes)
             BindingOperations.SetBinding(shape,shape.Stroke!=null?Shape.StrokeProperty:Shape.FillProperty,new Binding("Foreground"){RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(System.Windows.Controls.Primitives.ButtonBase),1)});
         row.Children.Add(glyph);
-        var text=UI.Text(title,12);text.TextWrapping=TextWrapping.Wrap;text.TextTrimming=TextTrimming.None;text.VerticalAlignment=VerticalAlignment.Center;text.ClearValue(TextBlock.ForegroundProperty);Grid.SetColumn(text,2);row.Children.Add(text);
+        var text=UI.Text(title,12);text.TextTrimming=TextTrimming.CharacterEllipsis;text.VerticalAlignment=VerticalAlignment.Center;text.ClearValue(TextBlock.ForegroundProperty);Grid.SetColumn(text,1);row.Children.Add(text);
         return row;
-    }
-    private static void AddSectionHint(StackPanel content,string title)
-    {
-        if(!SectionHints.TryGetValue(title,out var hint))return;
-        var text=UI.Caption(hint,12,UI.Muted);text.Margin=new(0,-9,0,12);text.Tag="section-hint";
-        content.Children.Insert(1,text);
     }
     // Responsive "label | control" row: side by side when there is room, stacked otherwise.
     internal static Grid SettingRow(FrameworkElement label,FrameworkElement control,double controlWidth)
@@ -88,6 +81,12 @@ public sealed partial class SettingsWindow
         Layout();row.SizeChanged+=(_,_)=>Layout();
         return row;
     }
+    internal static bool TrySettingNumber(string input,out double value)
+        => (double.TryParse(input,NumberStyles.Float,Localization.Culture,out value) ||
+            double.TryParse(input,NumberStyles.Float,CultureInfo.InvariantCulture,out value)) && double.IsFinite(value);
+
+    internal static string FormatSettingNumber(double value,string pattern="0.##")=>value.ToString(pattern,Localization.Culture);
+
     private void CompactSettingRows(Border section)
     {
         foreach(var box in SettingTree(section).OfType<ComboBox>().ToArray())

@@ -30,6 +30,21 @@ internal static class Stage5Tests
         test("mixed negative landscape and portrait identities resolve without coordinate assumptions",MonitorFollowPolicy.Target(new[]{"left-negative","portrait-high-DPI"},"left-negative","Follow","left-negative","portrait-high-DPI")=="portrait-high-DPI");
         test("hotplug falls back to primary without mutating stored selection",MonitorFollowPolicy.Target(new[]{"A"},"A","Selected","B",null)=="A" && MonitorFollowPolicy.Target(new[]{"A"},"A","Follow","B","C")=="A");
         test("reconnected selected monitor is resolved again",MonitorFollowPolicy.Target(new[]{"A","B"},"A","Selected","B",null)=="B");
+        test("selected monitor survives Windows renumbering and ignores a different device using its old number",
+            MonitorFollowPolicy.MatchesSelection("DISPLAY7","monitor-b","DISPLAY8","MONITOR-B") &&
+            !MonitorFollowPolicy.MatchesSelection("DISPLAY7","monitor-b","DISPLAY7","monitor-c"));
+        test("a legacy monitor name can still resolve before its interface identity has been recorded",
+            MonitorFollowPolicy.MatchesSelection("DISPLAY7","","display7","monitor-b") &&
+            !MonitorFollowPolicy.MatchesSelection("DISPLAY7","","DISPLAY6","monitor-a"));
+        var monitorProfile=new Settings{Monitor="DISPLAY7",MonitorIdentity="monitor-b",DisplayMode="Selected"};
+        var editing=DockLayout.From(monitorProfile);
+        monitorProfile.MonitorIdentity="monitor-c";editing.Restore(monitorProfile);
+        test("cancelling monitor drag restores the monitor name and identity together",
+            monitorProfile.Monitor=="DISPLAY7" && monitorProfile.MonitorIdentity=="monitor-b");
+        CustomizationProfile.Import("{\"format\":\"luma.layout.v1\",\"values\":{\"Monitor\":\"DISPLAY9\"}}",monitorProfile);
+        test("a portable layout cannot pair its monitor name with an old machine-specific ID",
+            monitorProfile.Monitor=="DISPLAY9" && monitorProfile.MonitorIdentity=="" &&
+            !CustomizationProfile.Export(new Settings{MonitorIdentity="private-monitor-path"}).Contains("private-monitor-path"));
         test("Primary ignores stored selected monitor",MonitorFollowPolicy.Target(new[]{"A","B"},"A","Primary","B",null)=="A");
         foreach(var bounds in new[]{new System.Drawing.Rectangle(-1920,0,1920,1080),new System.Drawing.Rectangle(0,-640,1080,1920),new System.Drawing.Rectangle(1920,80,1280,720)})
         foreach(double scale in new[]{1d,1.5,2})foreach(double horizontal in new[]{0d,50d,100d})

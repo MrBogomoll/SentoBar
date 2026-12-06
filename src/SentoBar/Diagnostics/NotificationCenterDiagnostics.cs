@@ -17,6 +17,7 @@ internal static class NotificationCenterDiagnostics
     {
         if(Environment.GetCommandLineArgs().Contains("--stage4-only"))
             check("Regular startup does not add a welcome notification",app.Notifications.History.Count==0);
+        island.IsHitTestVisible=false; // Synthetic banner actions use routed clicks, not the desktop mouse.
         var s=app.Settings;s.ReduceMotion=true;s.HideFullscreen=s.HideMaximized=s.AlwaysTucked=false;s.CompactLayout=true;app.ChangeSettings();
         T Field<T>(string name)=>(T)typeof(OverlayWindow).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(island)!;
         Button? NoticeButton(string action)=>Diagnostics.Descendants(Field<Border>("noticeCard")).OfType<Button>().FirstOrDefault(b=>AutomationProperties.GetAutomationId(b)==action);

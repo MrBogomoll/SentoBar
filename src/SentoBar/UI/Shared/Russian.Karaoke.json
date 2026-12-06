@@ -1,0 +1,9 @@
+{
+  "Lyrics animation preview": "Предпросмотр анимации текста песни",
+  "Karaoke · word timing when available": "Караоке · по словам, если есть разметка",
+  "Word and syllable timing": "Есть разметка слов и слогов",
+  "Line timing only": "Есть разметка только по строкам",
+  "Uses word timing when available": "Заполняет слова и слоги при наличии разметки",
+  "Karaoke fills words or syllables at their published timings. For line-synced lyrics, it sweeps across the line. Reduce Motion keeps the text static.": "Караоке заполняет слова или слоги по разметке источника. Если есть только время начала строк, заполняется вся строка. При ограничении анимации текст остаётся неподвижным.",
+  "Lyrics document is too deeply nested.": "Слишком сложная структура файла с текстом песни."
+}

@@ -43,11 +43,11 @@ public sealed partial class SettingsWindow
                 Accessibility.Announce(notice, Localization.Text("Could not save changes. Try again."));
             }
         }, true);
-        page.Children.Add(Section("Language & accessibility", UI.Caption("Interface language", 12), language,
-            UI.Caption("English is used when a translation is unavailable. Your content stays in its original language.", 11, UI.Muted),
-            UI.Caption("Text size", 12), scale, contrast,
-            UI.Caption("Windows high contrast is always respected. Larger text may require scrolling in compact widgets.", 11, UI.Muted),
-            Check("Reduce motion", settings.ReduceMotion, value => settings.ReduceMotion = value),
-            UI.Caption("Motion also follows the Windows animation setting.", 11, UI.Muted), save, notice));
+        page.Children.Add(Section("Language & accessibility", SettingRow(UI.Caption("Interface language", 12),language,220),
+            SettingsNote("English is used when a translation is unavailable. Your content stays in its original language.", 11, UI.Muted),
+            SettingRow(UI.Caption("Text size", 12),scale,220), contrast,
+            SettingsNote("Windows high contrast is always respected. Larger text may require scrolling in compact widgets.", 11, UI.Muted),
+            UI.CaptionButton("Open animation settings",()=>OpenSettingsSearchResult(new("Reduce motion","Motion","Motion","Reduce motion",""))),
+            SettingsNote("Motion also follows the Windows animation setting.", 11, UI.Muted), save, notice));
     }
 }

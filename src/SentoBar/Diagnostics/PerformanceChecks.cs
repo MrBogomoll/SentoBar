@@ -3,7 +3,6 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -42,7 +41,7 @@ internal static class PerformanceChecks
             settings.Width=480;settings.Height=380;await Task.Delay(180);settings.UpdateLayout();
             // The responsive preview is now an expander too. Keep it collapsed
             // while exposing form controls, rather than reopening the preview.
-            foreach(var expander in Diagnostics.Descendants(settings).OfType<Expander>().ToArray())expander.IsExpanded=AutomationProperties.GetName(expander)!="Settings live preview";
+            foreach(var expander in Diagnostics.Descendants(settings).OfType<Expander>().ToArray())expander.IsExpanded=UI.Identity(expander)!="Settings live preview";
             await Task.Delay(180);settings.UpdateLayout();
             var signal=(ActivityVisual)typeof(SettingsWindow).GetField("audioSignalWave",Private)!.GetValue(settings)!;signal.BringIntoView();await Task.Delay(180);
             var stage=(Border)typeof(SettingsWindow).GetField("previewStage",Private)!.GetValue(settings)!;
@@ -52,11 +51,11 @@ internal static class PerformanceChecks
             settings.Width=1100;settings.Height=780;
             typeof(SettingsWindow).GetMethod("Navigate",Private)!.Invoke(settings,new object[]{"Layout"});
             var preview=(Border)typeof(SettingsWindow).GetField("preview",Private)!.GetValue(settings)!;object? child=preview.Child;
-            var width=Diagnostics.Descendants(settings).OfType<Slider>().Single(c=>AutomationProperties.GetName(c)=="Closed width");width.Value=310;await Task.Delay(300);
+            var width=Diagnostics.Descendants(settings).OfType<Slider>().Single(c=>UI.Identity(c)=="Closed width");width.Value=310;await Task.Delay(300);
             Check("geometry edits preserve the preview control tree",ReferenceEquals(child,preview.Child));
             settings.WindowState=WindowState.Minimized;await Task.Delay(80);Check("minimized Settings unsubscribes continuous preview rendering",!(bool)typeof(SettingsWindow).GetField("previewRendering",Private)!.GetValue(settings)!);settings.Close();settings=null;
             app.Media.DiagnosticPlayback(false);island.ShowTools("notes",false);island.Activate();await Task.Delay(100);
-            var editor=Diagnostics.Descendants(island).OfType<TextBox>().Single(c=>AutomationProperties.GetName(c)=="Quick notes");editor.Text="Retained note draft";editor.Focus();editor.Select(3,4);await Task.Delay(400);int builds=island.BodyBuilds;
+            var editor=Diagnostics.Descendants(island).OfType<TextBox>().Single(c=>UI.Identity(c)=="Quick notes");editor.Text="Retained note draft";editor.Focus();editor.Select(3,4);await Task.Delay(400);int builds=island.BodyBuilds;
             s.Background="#182028";s.BoldHeadings=!s.BoldHeadings;app.ChangeSettings();s.Width=330;s.PanelWidth=340;s.PanelPadding=24;app.ChangeSettings();await Task.Delay(100);
             Check("theme and responsive dimensions preserve editor identity, text and selection",island.BodyBuilds==builds && Diagnostics.Descendants(island).Contains(editor) && editor.Text=="Retained note draft" && editor.SelectionStart==3 && editor.SelectionLength==4);
             island.SelectPage("status",false);island.SelectMonitorTab("overview");await Task.Delay(4500);reads=app.Audio.DiagnosticMeterReads;frames=island.LiveFrames;

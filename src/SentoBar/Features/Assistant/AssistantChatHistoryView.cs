@@ -21,6 +21,7 @@ internal sealed partial class AssistantView
     {
         menu.Items.Clear();
         Add("New chat",()=>SwitchChat(ai.NewChat));
+        menu.Items.Add(new MenuItem{Header=Localization.Text("Finished messages are saved on this PC."),IsEnabled=false});
         menu.Items.Add(new Separator());
         foreach(var chat in ai.ChatHistory)
         {
@@ -38,7 +39,9 @@ internal sealed partial class AssistantView
             menu.Items.Add(new Separator());
             Add("Delete current chat…",()=>
             {
-                if(Confirm("Delete this saved chat?"))SwitchChat(()=>ai.DeleteChat(id),confirmDraft:false);
+                var confirmation=input.Text.Length>0 || ai.DraftFiles.Count>0?
+                    "Delete this saved chat and discard the unsent draft and attachments?":"Delete this saved chat?";
+                if(Confirm(confirmation))SwitchChat(()=>ai.DeleteChat(id),confirmDraft:false);
             });
         }
         void Add(string label,Action action)

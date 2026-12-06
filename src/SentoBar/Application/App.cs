@@ -144,13 +144,17 @@ public sealed partial class App : Application
         bool reloadFixture=isolatedFixture && Array.Exists(e.Args,a=>a=="--settings-persistence-reload");
         Settings=diagnosticPath==null || reloadFixture?Store.Load<Settings>("settings"):new Settings();
         if(diagnosticPath==null)RussianBuildProfile.Initialize(Store,Settings);
-        else if(Array.Exists(e.Args,a=>a=="--stability-only"))Settings.UiLanguage="en"; // Fixture uses English accessibility labels.
+        else if(Array.Exists(e.Args,a=>a is "--stability-only" or "--media-ux-only"))Settings.UiLanguage="en"; // These fixtures use English accessibility labels.
         Settings.Normalize();Localization.Configure(Settings);Settings.AutoStart=StartupService.Enabled();
         if(assistantFixture || isolatedFixture){Settings.HotkeyEnabled=Settings.VisibilityHotkeyEnabled=Settings.TuckHotkeyEnabled=false;Settings.HideFullscreen=Settings.HideMaximized=false;}
         Updates=new(Store,Array.Exists(e.Args,a=>a=="--stage3-only")?new Stage3Diagnostics.Network():null,stagingDirectory:diagnosticPath!=null?Path.Combine(Store.DirectoryPath,"updates"):null);
         UI.ResourceBrush("Accent",UI.Brush(Settings.Accent));UI.ApplyControlTheme(Settings);
         Motion.Configure(Settings);
-        Session=diagnosticPath==null?Store.Load<SessionState>("session"):new SessionState();Session.Timer??=new();Session.Focus??=new();Session.Stopwatch??=new();Session.Stopwatch.Recover();
+        Session=diagnosticPath==null?Store.Load<SessionState>("session"):new SessionState();
+        Session.Timer??=new();Session.Focus??=new();Session.Stopwatch??=new();
+        Session.Timer.UseMonotonicClock(()=>DateTimeOffset.UtcNow,()=>Environment.TickCount64);
+        Session.Focus.UseMonotonicClock(()=>DateTimeOffset.UtcNow,()=>Environment.TickCount64);
+        Session.Stopwatch.Recover();
         DispatcherUnhandledException+=(_,args)=> { Store.Log(args.Exception);args.Handled=true;Notify(Localization.Text("Something went wrong"), Localization.Text("The operation failed. Details were saved to errors.log.")); };
         Audio=new(Store.Log){SpectrumEnabled=Settings.WaveformSource=="Spectrum"};Media=new(Store.Log);Productivity=new(Store,Store.Log,diagnosticPath==null);Productivity.SetClipboardEnabled(Settings.ClipboardHistory);
         AmbientAudio=new(this);Weather=new(Store);
@@ -175,7 +179,7 @@ public sealed partial class App : Application
         menu.Items.Add(Localization.Text("AI companion"),null,(_,_)=>Dispatcher.Invoke(ShowAssistant));
         var wakeMenu=menu.Items.Add(Localization.Text("Resume wake word"),null,(_,_)=>Dispatcher.Invoke(()=>Assistant.ToggleWakeListening()));
         menu.Items.Add(Localization.Text("Stop all microphones"),null,(_,_)=>Dispatcher.Invoke(()=>Assistant.StopSession()));
-        menu.Opening+=(_,_)=>{wakeMenu.Text=Localization.Text(Assistant.WakeArmed?Localization.Text("Pause wake word"):Localization.Text("Resume wake word"));wakeMenu.Enabled=Assistant.Options.Enabled && Assistant.Options.WakeWord.Enabled;};
+        menu.Opening+=(_,_)=>{wakeMenu.Text=Localization.Text(Assistant.WakeArmed?Localization.Text("Pause wake word"):Localization.Text("Resume wake word"));wakeMenu.Enabled=Assistant.Options.Enabled && Assistant.Options.VoiceInputEnabled && Assistant.Options.WakeWord.Enabled;};
         menu.Items.Add(Localization.Text("Tuck / Return to automatic"),null,(_,_)=>Dispatcher.Invoke(()=>overlay?.ToggleTuck()));
         menu.Items.Add(Localization.Text("Hide / show"),null,(_,_)=>Dispatcher.Invoke(()=>overlay?.ToggleVisibility()));
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -264,16 +268,15 @@ public sealed partial class App : Application
             soundDue=CountdownAudio.EnabledForCompletion(Settings,false,now);
             PostNotice(new("timer",Localization.Text("Timer finished"),Localization.Text("Your timer has finished.")));
         }
-        var focusDeadline=Session.Focus.Deadline;
-        if(Session.Focus.Complete(now))
+        if(Session.Focus.Complete(now,out double elapsedPastFocusEnd))
         {
             changed=true;
 
             if(Session.Focus.Phase=="work")
             {
                 // The break starts at the actual work deadline, even across sleep, so a long sleep never starts a fresh break.
-                var end=focusDeadline!.Value.AddSeconds(Settings.BreakSeconds);
-                if(end>now) { Session.Focus.Start((end-now).TotalSeconds,now,"break",preserveRunId:true);Session.Focus.DurationSeconds=Settings.BreakSeconds; PostNotice(new("focus",Localization.Text("Focus complete"),Localization.Text("Time for a short break."))); }
+                double remainingBreak=Settings.BreakSeconds-elapsedPastFocusEnd;
+                if(remainingBreak>0) { Session.Focus.Start(remainingBreak,now,"break",preserveRunId:true);Session.Focus.DurationSeconds=Settings.BreakSeconds; PostNotice(new("focus",Localization.Text("Focus complete"),Localization.Text("Time for a short break."))); }
                 else { Session.Focus.Reset();PostNotice(new("focus",Localization.Text("Focus session complete"),Localization.Text("Your focus session and break have finished."))); }
             }
             else { Session.Focus.Reset();PostNotice(new("focus",Localization.Text("Break finished"),Localization.Text("Ready for your next focus session."))); }
@@ -284,17 +287,40 @@ public sealed partial class App : Application
     }
     internal void OpenMixer()=>overlay?.OpenMixer();
     internal void OpenSystemDisplaySettings(Window owner)=>overlay?.ShowSystemDisplaySettings(owner);
-    public void SaveSession() { try { Session.Stopwatch.Checkpoint();Store.Save("session",Session); } catch(Exception ex) { Store.Log(ex);Notify(Localization.Text("Not saved yet"), Localization.Text("Could not save the timer state.")); } ScheduleCountdownUpdate();PublishUpdate(RuntimeChange.Countdown); }
+    public void SaveSession()
+    {
+        try
+        {
+            var now=DateTimeOffset.UtcNow;
+            Session.Timer.Checkpoint(now);
+            Session.Focus.Checkpoint(now);
+            Session.Stopwatch.Checkpoint();
+            Store.Save("session",Session);
+        }
+        catch(Exception ex)
+        {
+            Store.Log(ex);
+            Notify(Localization.Text("Not saved yet"),Localization.Text("Could not save the timer state."));
+        }
+        ScheduleCountdownUpdate();
+        PublishUpdate(RuntimeChange.Countdown);
+    }
     internal bool SettingsSaveSucceeded {get;private set;}
     internal bool SettingsNeedSave {get;private set;}
     public void ChangeSettings()
     {
         Settings.Normalize();Media.SetEnabled(MediaFeaturesWanted);Brightness.Start(!diagnosticMode && Settings.ReactiveFeedback && Settings.BrightnessFeedback);Audio.SpectrumEnabled=Settings.WaveformSource=="Spectrum";UI.ResourceBrush("Accent",UI.Brush(Settings.Accent));UI.ApplyControlTheme(Settings);Motion.Configure(Settings);
-        Productivity?.SetClipboardEnabled(Settings.ClipboardHistory);
         PersistSettings();
         ConfigureDownloads();if(Settings.NotificationDelivery is "Off" or "Windows" || NotificationPolicy.Quiet(Settings,DateTimeOffset.UtcNow))Notifications.Clear();
         Previews?.ApplySettings();SettingsChanged?.Invoke();PublishUpdate(RuntimeChange.Settings);
     }
+    internal void RememberSelectedMonitor(Native.DisplayChoice display)
+    {
+        if(diagnosticMode || Settings.MonitorIdentity.Length!=0 || display.Identity.Length==0 || Store.LoadedFallback("settings"))return;
+        Settings.MonitorIdentity=display.Identity;
+        PersistSettings();
+    }
+
     private void PersistSettings()
     {
         SettingsSaveSucceeded=false;
@@ -308,8 +334,20 @@ public sealed partial class App : Application
         {
             SettingsNeedSave=true;
             Store.Log(ex);
-            Notify(Localization.Text("Not saved yet"),Localization.Text("These settings will apply until you close the app."));
+            Notify(Localization.Text("Not saved yet"),Localization.Text("Some changes may be lost when you close the app."));
         }
+        // Apply a new capture opt-in only after it has been saved. An opt-out
+        // also stops the listener immediately when the profile is unwritable.
+        if(!Settings.ClipboardHistory || SettingsSaveSucceeded)Productivity?.SetClipboardEnabled(Settings.ClipboardHistory);
+    }
+    internal void ConfirmClearClipboardHistory(Window owner)
+    {
+        const string action="Clear history";
+        if(MessageBox.Show(owner,Localization.Text("Delete all SentoBar clipboard history, including pinned items?"),
+            Localization.Text(action),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(!Productivity.ClearClips())
+            MessageBox.Show(owner,Localization.Text("Could not finish clearing the clipboard history. Check the local storage and try again."),
+                Localization.Text(action),MessageBoxButton.OK,MessageBoxImage.Error);
     }
     private void FlushPendingPreferences()
     {

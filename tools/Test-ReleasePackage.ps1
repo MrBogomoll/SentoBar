@@ -53,7 +53,7 @@ foreach($architecture in @('x64','arm64')) {
 foreach($name in @('SentoBar-win-x64-Portable.zip','SentoBar-win-arm64-Portable.zip','SentoBar-Notices.zip')) {
     $zip=[IO.Compression.ZipFile]::OpenRead((Join-Path $root $name))
     try {
-        foreach($notice in @('LICENSE','LUCIDE-LICENSE.txt','MANROPE-OFL.txt','NAudio-LICENSE.txt','System.Speech-LICENSE.txt','DOTNET-LICENSE.txt','DOTNET-ThirdPartyNotices.txt','ROMAJI-ThirdPartyNotices.txt','LYRICS-LANGUAGE-LICENSE.txt')) { if (!$zip.GetEntry($notice)) { throw "Missing $notice in $name" } }
+        foreach($notice in @('LICENSE','LUCIDE-LICENSE.txt','MANROPE-OFL.txt','NAudio-LICENSE.txt','System.Speech-LICENSE.txt','DOTNET-LICENSE.txt','DOTNET-ThirdPartyNotices.txt','ROMAJI-ThirdPartyNotices.txt','LYRICS-LANGUAGE-LICENSE.txt','WebView2-Notices.txt')) { if (!$zip.GetEntry($notice)) { throw "Missing $notice in $name" } }
         Write-Output "PASS $name contents and all nine notices"
     } finally { $zip.Dispose() }
 }

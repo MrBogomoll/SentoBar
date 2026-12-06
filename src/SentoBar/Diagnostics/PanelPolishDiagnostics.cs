@@ -463,10 +463,11 @@ internal static class PanelPolishDiagnostics
             settings.Show();
             settings.OpenCategory("Widgets");
             await Settle();
-            var widgetTiles=Diagnostics.Descendants(settings).OfType<UniformGrid>()
-                .SelectMany(grid=>grid.Children.OfType<Button>()).Where(button=>button.IsVisible).ToArray();
+            var widgetTiles=Diagnostics.Descendants(settings).OfType<Border>()
+                .Where(card=>card.Tag as string=="Enabled widgets & order")
+                .SelectMany(card=>Diagnostics.Descendants(card).OfType<Button>()).ToArray();
             check("Widget overview links to widget settings without a link back to itself",
-                widgetTiles.Any(button=>UI.Identity(button)=="Notes") &&
+                widgetTiles.Any(button=>UI.Identity(button)==Localization.Format("Settings for {0}",Localization.Text("Notes"))) &&
                 !widgetTiles.Any(button=>UI.Identity(button)=="Widgets"));
             check("Settings has neither a permanent autosave message nor a footer close button",
                 !Diagnostics.Descendants(settings).OfType<TextBlock>().Any(text=>text.IsVisible && text.Text==Localization.Text("Changes save automatically on this device.")) &&

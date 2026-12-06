@@ -13,8 +13,29 @@
     </Setter>
   </Style>
   <Style x:Key="AssistantComposer" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-    <Setter Property="Padding" Value="4,7"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border Background="Transparent" Padding="{TemplateBinding Padding}"><ScrollViewer x:Name="PART_ContentHost" Background="Transparent" Focusable="False"/></Border></ControlTemplate></Setter.Value></Setter>
+    <Setter Property="Padding" Value="1,7"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Grid Background="Transparent">
+            <ScrollViewer x:Name="PART_ContentHost" Background="Transparent" Focusable="False"/>
+            <Border x:Name="Placeholder" Padding="{TemplateBinding Padding}" Visibility="Collapsed" IsHitTestVisible="False">
+              <!-- TextBoxView adds a two-pixel gutter to the text viewport. -->
+              <TextBlock Margin="2,0" VerticalAlignment="Top" TextTrimming="CharacterEllipsis"
+                         Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                         Foreground="{DynamicResource MutedText}" FontFamily="{TemplateBinding FontFamily}"
+                         FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                         FontStyle="{TemplateBinding FontStyle}" FontStretch="{TemplateBinding FontStretch}"/>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Text" Value="">
+              <Setter TargetName="Placeholder" Property="Visibility" Value="Visible"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style TargetType="PasswordBox">
     <Setter Property="FontSize" Value="12"/><Setter Property="MinHeight" Value="34"/><Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocusOutline}"/>

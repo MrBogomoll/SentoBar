@@ -75,6 +75,9 @@ public static class UtilityServiceTests
             Assert(item.Title=="Planning" && calendar.Events.Count==1 && changed==1);
             var restored=new CalendarService(store);var saved=restored.Events.Single();
             Assert(saved.Id==item.Id && saved.Start==now && saved.Start.Offset==now.Offset && saved.End==now.AddHours(1) && saved.MeetingUrl=="https://example.com/?utm_source=preserved");
+            var edited=restored.Update(item.Id,"New title",now.AddDays(1),now.AddDays(1).AddMinutes(30),"https://example.com/new");
+            Assert(edited.Id==item.Id && new CalendarService(store).Events.Single().Title=="New title" &&
+                restored.Events.Single().Start==now.AddDays(1) && restored.Events.Single().MeetingUrl=="https://example.com/new");
             restored.Remove("missing");Assert(restored.Events.Count==1);
             restored.Remove(item.Id);Assert(restored.Events.Count==0 && new CalendarService(store).Events.Count==0);
         });
@@ -97,8 +100,9 @@ public static class UtilityServiceTests
             int changed=0;calendar.Changed+=()=>changed++;
             using var locked=new FileStream(Path.Combine(store.DirectoryPath,"calendar.json"),FileMode.Open,FileAccess.Read,FileShare.Read);
             Throws<IOException>(()=>calendar.Add("new",now,now.AddHours(1),""));
+            Throws<IOException>(()=>calendar.Update(item.Id,"changed",now,now.AddHours(1),""));
             Throws<IOException>(()=>calendar.Remove(item.Id));
-            Assert(calendar.Events.Count==1 && calendar.Events[0].Id==item.Id && changed==0 && new CalendarService(store).Events.Count==1);
+            Assert(calendar.Events.Count==1 && calendar.Events[0].Id==item.Id && calendar.Events[0].Title=="existing" && changed==0 && new CalendarService(store).Events.Count==1);
         });
         WithStore("calendar bounds and normalizes stored records without rewriting source",store=>
         {

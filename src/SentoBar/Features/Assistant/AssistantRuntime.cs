@@ -36,9 +36,9 @@ internal sealed partial class AssistantRuntime : IDisposable
     internal long VoiceReplySerial {get;private set;}
     internal void SaveVoiceStreaming(bool enabled)
     {
-        StopSession();bool before=Options.LocalVoice.StreamReplies;Options.LocalVoice.StreamReplies=enabled;
+        bool before=Options.LocalVoice.StreamReplies;Options.LocalVoice.StreamReplies=enabled;
         try{app.Store.Save("assistant",Options);}catch{Options.LocalVoice.StreamReplies=before;throw;}
-        Status=enabled?Localization.Text("Voice reply streaming enabled."):Localization.Text("Voice uses complete provider responses.");Notify();
+        StopVoiceForConfiguration();
     }
     private AssistantProvider? ContextProvider=>voice is LocalAssistantVoice?Provider:VoiceConnected?VoiceProvider:Provider;
     internal bool Busy=>voice is LocalAssistantVoice {Processing:true} || sending || connecting || Conversation.Busy || Dictating;
@@ -68,25 +68,39 @@ internal sealed partial class AssistantRuntime : IDisposable
     internal void SetIslandCharacter(bool value)
     {if(!value)StopSession();Options.IslandCharacter=value;app.Store.Save("assistant",Options);Notify();}
     internal void SaveOptions()
-    {StopSession();Conversation.Clear();app.Store.Save("assistant",Options);Status=Options.Enabled?Localization.Text("Ready · choose Chat or start voice."):Localization.Text("AI companion is off.");SetupChanged();}
+    {app.Store.Save("assistant",Options);StopSession();Conversation.Clear();Status=Options.Enabled?Localization.Text("Ready · choose Chat or start voice."):Localization.Text("AI companion is off.");SetupChanged();}
     internal void UseSpeechPack(SpeechAsrModel asr,SpeechTtsModel tts,bool gpu,string preference="Balanced",string language="en")
     {
         if(!Speech.Installed(asr,tts,gpu))throw new InvalidOperationException(Localization.Text("Install the selected speech pack first."));
-        StopSession();var before=Options.LocalVoice;bool wasEnabled=Options.Enabled;
-        var next=JsonSerializer.Deserialize<AssistantLocalVoiceOptions>(JsonSerializer.Serialize(before))!;
+        var next=JsonSerializer.Deserialize<AssistantLocalVoiceOptions>(JsonSerializer.Serialize(Options.LocalVoice))!;
         next.Enabled=next.Managed=true;next.OwnModels=false;next.ManagedAsr=asr.Id;next.ManagedTts=tts.Id;next.ManagedGpu=gpu;next.SpeechPreference=preference;next.SpeechLanguage=language;
-        Options.LocalVoice=next;Options.Enabled=true;
-        try{app.Store.Save("assistant",Options);}catch{Options.LocalVoice=before;Options.Enabled=wasEnabled;throw;}
-        Status=Localization.Text("Speech pack selected. Start conversation to use it.");SetupChanged();
+        SaveVoiceOptions(next,enableAssistant:true);
     }
     internal void UseOwnSpeech(AssistantLocalVoiceOptions next)
     {
         var asr=AssistantOwnSpeech.Asr(next);var tts=AssistantOwnSpeech.Tts(next);
         next.ManagedGpu=next.ManagedGpu && Speech.Hardware?.UseGpu(asr)==true;
         if(!Speech.Installed(asr,tts,next.ManagedGpu))throw new InvalidOperationException(Localization.Text("Prepare the required engines and check your model files first."));
-        StopSession();var before=Options.LocalVoice;bool wasEnabled=Options.Enabled;Options.LocalVoice=next;Options.Enabled=true;
-        try{app.Store.Save("assistant",Options);}catch{Options.LocalVoice=before;Options.Enabled=wasEnabled;throw;}
-        Status=Localization.Text("Your local model setup is saved. Start a voice conversation when ready.");SetupChanged();
+        SaveVoiceOptions(next,enableAssistant:true);
+    }
+    internal void SaveVoiceOptions(AssistantLocalVoiceOptions options,bool enableAssistant=false)
+    {
+        var previous=Options.LocalVoice;
+        bool wasEnabled=Options.Enabled;
+        Options.LocalVoice=options;
+        if(enableAssistant)Options.Enabled=true;
+        try{app.Store.Save("assistant",Options);}
+        catch{Options.LocalVoice=previous;Options.Enabled=wasEnabled;throw;}
+        StopVoiceForConfiguration();
+    }
+    internal void SelectVoiceProvider(string id)
+    {
+        if(Options.SelectedVoiceProvider==id)return;
+        var previous=Options.SelectedVoiceProvider;
+        Options.SelectedVoiceProvider=id;
+        try{app.Store.Save("assistant",Options);}
+        catch{Options.SelectedVoiceProvider=previous;throw;}
+        StopVoiceForConfiguration();
     }
     internal string SaveProvider(string originalId,AssistantProvider candidate,string replacementKey)
     {
@@ -179,6 +193,7 @@ internal sealed partial class AssistantRuntime : IDisposable
     }
     internal async Task StartVoice()
     {
+        if(!Options.VoiceInputEnabled){Status=Localization.Text(VoiceInputOff);Notify();return;}
         if(Busy || VoiceConnected)return;
         if(Speech.Busy || SpeechCheckBusy){Status=Localization.Text("Wait for the audio check or installation to finish.");Notify();return;}
         var provider=Options.LocalVoice.Enabled?Provider:VoiceProvider;
@@ -242,7 +257,8 @@ internal sealed partial class AssistantRuntime : IDisposable
         cancelSpeechCheck?.Invoke();
         PauseWake();WakeStatus=Options.WakeWord.Enabled?Localization.Text("Wake word paused · microphone off. Resume it in Options or from the tray."):Localization.Text("Wake word is off. Microphone stays off until you start voice.");
         sessionVersion++;lifetime.Cancel();lifetime.Dispose();lifetime=new();Conversation.Stop();Desktop.Stop();
-        var previous=voice;voice=null;if(previous!=null)voiceClosing=CloseVoice(previous);voiceActivity.Reset();VoiceCaption="";state=AssistantState.Idle;Level=0;Status=Localization.Text("Session stopped · microphones, wake word and screen sharing off.");Notify();
+        StopActiveVoice();
+        state=AssistantState.Idle;Status=Localization.Text("Session stopped · microphones, wake word and screen sharing off.");Notify();
     }
     private static async Task CloseVoice(IAssistantVoice session){try{await session.Stop();}catch{}finally{try{await session.DisposeAsync();}catch{/* Closing is idempotent; secrets/provider errors are never logged. */}}}
     public void Dispose(){if(disposed)return;backgroundReady=false;StopSession();widgetBridge?.Dispose();screenTimer.Stop();disposed=true;FinishChatHistory();Speech.Changed-=SpeechSetupChanged;Speech.Dispose();Conversation.Dispose();transport.Dispose();ChatGptPlan.Dispose();lifetime.Dispose();}

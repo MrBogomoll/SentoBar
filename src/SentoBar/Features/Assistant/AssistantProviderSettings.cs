@@ -43,7 +43,22 @@ internal sealed partial class AssistantProviderSettings : UserControl
         advancedPage.Children.Add(character);setupPages["Hermes"].Children.Add(HermesSetup());
         chatPage.Children.Add(UI.Heading(Localization.Text("Your chat connection"),20));chatPage.Children.Add(UI.Text(Localization.Text("Choose who answers your messages. Your connection stays saved on this PC."),13,UI.Muted));
         Label(chatPage,"Use for chat",chatProvider);UI.LocalizedName(chatProvider,"Chat provider");chatProvider.SelectionChanged+=async(_,_)=>{if(!syncing && chatProvider.SelectedItem is AssistantProvider selected && selected.Id!=ai.Options.SelectedProvider){try{if(!await ConfirmProviderChanges()){syncing=true;chatProvider.SelectedItem=ai.Provider;syncing=false;return;}ai.SelectProvider(selected.Id);Reload(selected.Id);Feedback(Localization.Text("Chat provider saved · ")+selected.Name+".");if(selected.UsesChatGptPlan && ai.ChatGptPlan.IsSignedIn(selected.Id))await LoadPlanModels();}catch(Exception){Feedback(Localization.Text("Could not save the chat provider."),true);}}};
-        voiceProvider.SelectionChanged+=(_,_)=>{if(!syncing && voiceProvider.SelectedItem is AssistantProvider selected){ai.Options.SelectedVoiceProvider=selected.Id;SaveConfiguration(Localization.Text("Voice provider"));}};
+        voiceProvider.SelectionChanged+=(_,_)=>
+        {
+            if(syncing || voiceProvider.SelectedItem is not AssistantProvider selected)return;
+            try
+            {
+                ai.SelectVoiceProvider(selected.Id);
+                Feedback(Localization.Text("Voice provider saved."),success:true);
+            }
+            catch
+            {
+                syncing=true;
+                voiceProvider.SelectedItem=ai.VoiceProvider;
+                syncing=false;
+                Feedback(Localization.Text("Could not save the voice provider."),error:true);
+            }
+        };
         var add=new Grid();add.ColumnDefinitions.Add(new());add.ColumnDefinitions.Add(new(){Width=GridLength.Auto});add.Children.Add(preset);var addButton=AssistantWindow.Pill("Add provider",AddProvider);addButton.Margin=new(8,0,0,0);Grid.SetColumn(addButton,1);add.Children.Add(addButton);var providerLibrary=new StackPanel();providerLibrary.Children.Add(UI.Text(Localization.Text("Add another provider, or choose which saved connection to edit."),12,UI.Muted));providerLibrary.Children.Add(add);
 Label(providerLibrary,"Saved connection to edit",list);chatPage.Children.Add(new Expander{Header=Localization.Text("Add or manage connections"),Content=providerLibrary,Margin=new(0,16,0,16)});UI.LocalizedName(list,"Saved AI providers");list.SelectionChanged+=async(_,_)=>{if(!syncing)await ChangeEditedProvider();};
         var chatStatus=new StackPanel();chatStatus.Children.Add(connectionStatus);chatStatus.Margin=new(0,14,0,14);chatPage.Children.Insert(4,chatStatus);

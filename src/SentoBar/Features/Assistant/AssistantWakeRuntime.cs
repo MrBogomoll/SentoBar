@@ -18,11 +18,13 @@ internal sealed partial class AssistantRuntime
     private Task localWakeTask=Task.CompletedTask;
     private bool localWakeListening;
     internal bool WakeListening=>wake.Listening || localWakeListening;
-    internal bool WakeArmed=>wakeWanted && !wakeFailed;
+    internal bool WakeArmed=>Options.VoiceInputEnabled && wakeWanted && !wakeFailed;
     internal string WakeStatus {get;private set;}=Localization.Text("Wake word is off. Microphone stays off until you start voice.");
     internal void StartBackgroundFeatures()
     {
-        backgroundReady=true;widgetBridge??=new(BridgeRequest);wakeWanted=Options.Enabled && Options.WakeWord.Enabled;Notify();
+        backgroundReady=true;widgetBridge??=new(BridgeRequest);wakeWanted=Options.VoiceInputEnabled && Options.Enabled && Options.WakeWord.Enabled;
+        if(!Options.VoiceInputEnabled)WakeStatus=Localization.Text(VoiceInputOff);
+        Notify();
     }
     private async Task<JsonElement> BridgeRequest(JsonElement request,CancellationToken token)
     {
@@ -37,11 +39,12 @@ internal sealed partial class AssistantRuntime
         options.Phrase=AssistantWakeWord.Phrase(options.Phrase);options.Confidence=Math.Clamp(options.Confidence,.55,.95);
         var previous=Options.WakeWord;Options.WakeWord=options;
         try{app.Store.Save("assistant",Options);}catch{Options.WakeWord=previous;throw;}
-        PauseWake();wakeWanted=options.Enabled;wakeFailed=false;WakeStatus=options.Enabled?Localization.Text("Preparing wake listening…"):Localization.Text("Wake word is off. Microphone stays off until you start voice.");Notify();
+        PauseWake();wakeWanted=Options.VoiceInputEnabled && options.Enabled;wakeFailed=false;WakeStatus=!Options.VoiceInputEnabled?Localization.Text(VoiceInputOff):wakeWanted?Localization.Text("Preparing wake listening…"):Localization.Text("Wake word is off. Microphone stays off until you start voice.");Notify();
     }
     internal void ToggleWakeListening()
     {
-        if(WakeArmed){PauseWake();WakeStatus=Localization.Text("Wake word paused · wake microphone off.");}
+        if(!Options.VoiceInputEnabled)WakeStatus=Localization.Text(VoiceInputOff);
+        else if(WakeArmed){PauseWake();WakeStatus=Localization.Text("Wake word paused · wake microphone off.");}
         else if(Options.Enabled && Options.WakeWord.Enabled){PauseWake();wakeWanted=true;wakeFailed=false;WakeStatus=VoiceConnected?Localization.Text("Wake word will resume after the voice conversation."):Localization.Text("Preparing wake listening…");}
         else{WakeStatus=Localization.Text("Enable wake word in Options → Voice settings first.");}
         Notify();
@@ -70,7 +73,7 @@ internal sealed partial class AssistantRuntime
     {var selected=Options.LocalVoice.Enabled?Provider:VoiceProvider;return Setup.Voice.Configured && selected!=null && (Options.LocalVoice.Enabled?!string.IsNullOrWhiteSpace(selected.Model):!string.IsNullOrWhiteSpace(selected.RealtimeModel) && !string.IsNullOrWhiteSpace(selected.RealtimeUrl));}
     private void QueueWake()
     {
-        if(!backgroundReady || disposed || !wakeWanted || wakeStarting || wakeTriggering || wakeFailed || localWakeStop is {IsCancellationRequested:false} || !Options.Enabled || !Options.WakeWord.Enabled || SpeechCheckBusy || Speech.Busy || Busy || VoiceConnected || WakeListening)return;
+        if(!Options.VoiceInputEnabled || !backgroundReady || disposed || !wakeWanted || wakeStarting || wakeTriggering || wakeFailed || localWakeStop is {IsCancellationRequested:false} || !Options.Enabled || !Options.WakeWord.Enabled || SpeechCheckBusy || Speech.Busy || Busy || VoiceConnected || WakeListening)return;
         if(!WakeVoiceReady()){wakeFailed=true;WakeStatus=Localization.Text("Complete Voice settings and choose a saved model, then resume wake listening.");return;}
         wakeStarting=true;_ =ArmWake(wakeVersion);
     }
@@ -161,7 +164,7 @@ internal sealed partial class AssistantRuntime
     {
         // Ending a conversation returns to the enabled wake feature even when a
         // provider/setup change paused it before this manually started session.
-        bool resume=Options.Enabled && Options.WakeWord.Enabled;StopSession();int version=wakeVersion;await voiceClosing;
+        bool resume=Options.VoiceInputEnabled && Options.Enabled && Options.WakeWord.Enabled;StopSession();int version=wakeVersion;await voiceClosing;
         if(disposed || version!=wakeVersion || !resume || !Options.Enabled || !Options.WakeWord.Enabled)return;
         wakeWanted=true;
         wakeFailed=false;

@@ -15,7 +15,7 @@ public sealed partial class OverlayWindow
     private bool bannerShowing,bannerTimerReady;
     private Border? bannerProgress;
     internal bool NoticeBannerOpen=>bannerShowing && noticeShowing;
-    internal static double BannerSeconds(Settings s)=>Math.Clamp(s.NotificationSeconds,4,12);
+    internal static double BannerSeconds(Settings s)=>NotificationPolicy.DisplaySeconds(s.NotificationSeconds);
     private bool BannerBlocked=>userHidden || expanded || peeking || fileDragActive || dockEditing || PeekInteractionActive || FeedbackVisible || assistantOpen || commandOpen;
     private void QueueNoticeBanner()
     {
@@ -82,7 +82,7 @@ public sealed partial class OverlayWindow
     {
         bannerTimer.Stop();if(!NoticeBannerOpen)return;
         if(noticeCard?.IsKeyboardFocusWithin==true){PauseBanner(true);return;}
-        if(PointerInside()){StartBannerCountdown();return;}
+        if(!DiagnosticBanners && PointerInside()){StartBannerCountdown();return;}
         CloseBanner(true);
     }
     // The alert stays in the notification center; the queue moves on to the next banner.

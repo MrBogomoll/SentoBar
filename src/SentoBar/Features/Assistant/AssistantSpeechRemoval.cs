@@ -41,7 +41,16 @@ internal sealed partial class AssistantSpeechInstall
     // Link validation is identical to uninstall: sizes never traverse external links.
     internal long ManagedModelBytes(string id,bool tts)
     {
-        var paths=RemovalPaths(id,tts);long bytes=0;
+        return ManagedBytes(RemovalPaths(id,tts));
+    }
+
+    private string[] WakeModelPaths()=>new[]{SentoWakeCopy.SourcePath,SentoWakeCopy.SourcePath+".partial"};
+    internal bool HasManagedWakeModel=>WakeModelPaths().Any(File.Exists);
+    internal long ManagedWakeModelBytes()=>ManagedBytes(WakeModelPaths());
+
+    private long ManagedBytes(string[] paths)
+    {
+        long bytes=0;
         foreach(string path in paths)ValidateRemoval(path);
         foreach(string path in paths)
         {
@@ -68,7 +77,7 @@ internal sealed partial class AssistantSpeechInstall
     private void ValidateRemoval(string path)
     {
         string boundary=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar),target=Path.GetFullPath(path);
-        if(!new[]{"models","voices","downloads"}.Any(area=>target.StartsWith(Path.Combine(boundary,area)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)))throw new IOException(Localization.Text("The model path is outside managed speech storage."));
+        if(!new[]{"models","voices","downloads","wake"}.Any(area=>target.StartsWith(Path.Combine(boundary,area)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)))throw new IOException(Localization.Text("The model path is outside managed speech storage."));
         // Check ancestors and every descendant before any recursive deletion. A
         // directory junction must never turn model removal into external deletion.
         for(string? current=target;current!=null;current=Path.GetDirectoryName(current))
@@ -84,10 +93,15 @@ internal sealed partial class AssistantSpeechInstall
         try{if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException(Localization.Text("A link was found in this model's storage. Remove the link manually before uninstalling."));}
         catch(FileNotFoundException){}catch(DirectoryNotFoundException){}
     }
-    internal async Task<bool> UninstallModel(string id,bool tts,Func<Task>? releaseVoice=null)
+    internal Task<bool> UninstallModel(string id,bool tts,Func<Task>? releaseVoice=null)
+        =>UninstallManagedPaths(RemovalPaths(id,tts),tts?SpeechCatalog.TtsById(id).Name:SpeechCatalog.AsrById(id).Name,releaseVoice);
+
+    internal Task<bool> UninstallWakeModel(Func<Task>? releaseWake=null)
+        =>UninstallManagedPaths(WakeModelPaths(),Localization.Text("Lightweight Sento wake model"),releaseWake);
+
+    private async Task<bool> UninstallManagedPaths(string[] paths,string name,Func<Task>? releaseVoice)
     {
         if(Busy || disposed)return false;
-        var paths=RemovalPaths(id,tts);string name=tts?SpeechCatalog.TtsById(id).Name:SpeechCatalog.AsrById(id).Name;
         installation=new();removing=true;
         try
         {

@@ -23,7 +23,7 @@ internal static class LauncherPresentation
         "voice"=>"mic","volume" or "mixer"=>"volume","clock"=>"clock","battery"=>"battery",
         "system" or "status"=>"nav-status","tools"=>"nav-tools","files"=>"folder","notes"=>"notes",
         "tasks"=>"nav-tasks","clips"=>"clipboard","calendar"=>"calendar","weather"=>"weather",
-        "awake"=>"coffee","power"=>"nav-power",_=>"nav-launch"
+        "awake"=>"coffee","power"=>"nav-power","translator"=>"languages",_=>"nav-launch"
     };
 }
 public sealed partial class OverlayWindow

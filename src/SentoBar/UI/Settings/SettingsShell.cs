@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -8,8 +7,6 @@ namespace SentoBar;
 
 public sealed partial class SettingsWindow
 {
-    // Object tags: Settings diagnostics treat string-tagged borders as setting sections.
-    private static readonly object NavIndicatorTag=new();
     private const double SidebarWidth=252,MaxContentWidth=1400,StageHeight=160;
 
     // Chrome Sento beside the stacked SENTO / SCAPE wordmark used on the website.
@@ -45,10 +42,8 @@ public sealed partial class SettingsWindow
         foreach(var entry in navigationButtons)
         {
             bool on=entry.Key==selected;
-            entry.Value.FontWeight=on?FontWeights.SemiBold:FontWeights.Normal;
             if(on)entry.Value.SetResourceReference(Control.BackgroundProperty,"SettingsSelected");else entry.Value.Background=Brushes.Transparent;
             entry.Value.SetResourceReference(Control.ForegroundProperty,on?"SettingsSelectedText":"ControlText");
-            if(entry.Value.Content is Grid row)foreach(var marker in row.Children.OfType<Border>().Where(b=>ReferenceEquals(b.Tag,NavIndicatorTag)))marker.Visibility=Visibility.Collapsed;
         }
     }
 }

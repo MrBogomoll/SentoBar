@@ -37,19 +37,22 @@ internal static class LyricsMetadata
         foreach(char c in value.Normalize(NormalizationForm.FormD))if(char.IsLetterOrDigit(c) && CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)result.Append(char.ToLowerInvariant(c));
         return result.ToString();
     }
-    internal static LyricChoice? Best(IEnumerable<LyricChoice> choices,LyricsQuery query,double duration,bool checkLanguage=false)
+    internal static LyricChoice? Best(IEnumerable<LyricChoice> choices,LyricsQuery query,double duration,bool checkLanguage=false,bool preferWordTiming=false)
     {
         return choices.Where(c=>Key(CleanTitle(c.Title))==Key(query.Title) && Key(CleanArtist(c.Artist))==Key(query.Artist))
             .Where(c=>c.Duration<=0 || duration<=0 || Math.Abs(c.Duration-duration)<=Math.Clamp(duration*.04,5,12))
-            .Where(c=>LyricTiming.Parse(c.Lrc).Length>0)
-            .OrderBy(c=>c.Duration>0 && duration>0?Math.Abs(c.Duration-duration):double.MaxValue)
-            .FirstOrDefault(c=>!checkLanguage || LyricsLanguage.Allowed(c.Lrc));
+            .Select(c=>(Choice:c,Lines:LyricTiming.Parse(c.Lrc)))
+            .Where(candidate=>candidate.Lines.Length>0)
+            .OrderByDescending(candidate=>preferWordTiming && candidate.Lines.Any(line=>line.Parts is {Length:>0}))
+            .ThenBy(candidate=>candidate.Choice.Duration>0 && duration>0?Math.Abs(candidate.Choice.Duration-duration):double.MaxValue)
+            .Select(candidate=>candidate.Choice)
+            .FirstOrDefault(choice=>!checkLanguage || LyricsLanguage.Allowed(choice.Lrc));
     }
 }
 
 internal sealed partial class LyricsService
 {
-    internal async Task<(LyricChoice Choice,string Source)?> FindAutomatic(string title,string artist,double duration,CancellationToken token)
+    internal async Task<(LyricChoice Choice,string Source)?> FindAutomatic(string title,string artist,double duration,CancellationToken token,bool preferWordTiming=false)
     {
         var queries=LyricsMetadata.Queries(title,artist);if(queries.Length==0)return null;
         using var total=CancellationTokenSource.CreateLinkedTokenSource(token);total.CancelAfter(TimeSpan.FromSeconds(8));
@@ -61,13 +64,14 @@ internal sealed partial class LyricsService
                 foreach(var query in queries)
                 {
                     var choices=source=="LRCLIB"?await Search(query.Title,query.Artist,attempt.Token):source=="BiniLyrics"?await SearchBini(query.Title,query.Artist,attempt.Token,2):await FetchProvider(source,query.Title,query.Artist,duration,attempt.Token);
-                    var selected=await Task.Run(()=>LyricsMetadata.Best(choices,query,duration,false),attempt.Token);
+                    var selected=await Task.Run(()=>LyricsMetadata.Best(choices,query,duration,preferWordTiming:preferWordTiming),attempt.Token);
                     if(selected!=null)return (selected,source);
                 }
             }
             catch(Exception ex) when(ex is OperationCanceledException or HttpRequestException or System.IO.IOException or System.IO.InvalidDataException or System.Text.Json.JsonException or System.Xml.XmlException or FormatException or InvalidOperationException or RegexMatchTimeoutException){}
             return null;
         }
+        (LyricChoice Choice,string Source)? fallback=null;
         foreach(var sources in new[]{new[]{"LRCLIB","BiniLyrics"},new[]{"BetterLyrics","LyricsPlus"}})
         {
             token.ThrowIfCancellationRequested();if(total.IsCancellationRequested)break;
@@ -76,9 +80,14 @@ internal sealed partial class LyricsService
             while(tasks.Count>0)
             {
                 var completed=await Task.WhenAny(tasks);tasks.Remove(completed);var result=await completed;
-                if(result!=null){race.Cancel();return result;}
+                if(result==null)continue;
+                if(!preferWordTiming || LyricTiming.Parse(result.Value.Choice.Lrc).Any(line=>line.Parts is {Length:>0}))
+                {
+                    race.Cancel();return result;
+                }
+                fallback??=result;
             }
         }
-        token.ThrowIfCancellationRequested();return null;
+        token.ThrowIfCancellationRequested();return fallback;
     }
 }

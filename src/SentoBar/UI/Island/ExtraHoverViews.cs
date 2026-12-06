@@ -40,7 +40,7 @@ public sealed partial class OverlayWindow
             peekDate.Margin=new(0,0,0,8);
             page.Children.Add(peekDate);
         }
-        string caption=id=="power"?"Choose a plan":Localization.Text("Open ")+PeekName(id);
+        string caption=id switch{"power"=>"Choose a plan","translator"=>"Open translator",_=>Localization.Text("Open ")+PeekName(id)};
         var open=GlassPeekButton(caption,caption,OpenPeekPage);
         open.HorizontalAlignment=HorizontalAlignment.Left;
         if(id=="clock")open.Margin=new(0,3,0,0);
@@ -72,6 +72,7 @@ public sealed partial class OverlayWindow
             "clock"=>ExpandedClockText(now),
             "volume"=>app.Audio.Available?app.Audio.Volume.ToString("P0")+" · "+Localization.Text(app.Audio.Muted?"Muted":"Output volume"):Localization.Text("No output device"),
             "power"=>Localization.Text("Open to choose a Windows power plan"),
+            "translator"=>Localization.Text("Translate text online or with downloaded languages"),
             "awake"=>Localization.Text("Keep your computer awake while you work"),
             "voice"=>app.Assistant.VoiceConnected?Localization.Text("Voice session active"):Localization.Text("A dedicated space to talk with Sento"),
             _=>""

@@ -20,15 +20,18 @@ internal sealed partial class AssistantProviderSettings
         var level=UI.Text("",11,UI.Muted);
         level.Visibility=Visibility.Collapsed;
         CancellationTokenSource? pending=null;
-        var startButtons=new Button[3];
         var cancel=AssistantWindow.Pill("Cancel test",()=>pending?.Cancel());
-        var microphone=AssistantWindow.Pill("Test microphone",()=>_=Run("microphone"),primary:true);
-        var transcription=AssistantWindow.Pill("Test transcription",()=>_=Run("transcription"));
-        var sample=AssistantWindow.Pill("Play sample",()=>_=Run("sample"));
-        startButtons[0]=microphone;
-        startButtons[1]=transcription;
-        startButtons[2]=sample;
+        var microphone=AssistantWindow.Pill("Test microphone",()=>{},primary:true);
+        var transcription=AssistantWindow.Pill("Test transcription",()=>{});
+        var sample=AssistantWindow.Pill("Play sample",()=>{});
         cancel.IsEnabled=false;
+        void RefreshButtons()
+        {
+            if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(RefreshButtons));return;}
+            bool available=pending==null;
+            microphone.IsEnabled=transcription.IsEnabled=available && ai.Options.VoiceInputEnabled;
+            sample.IsEnabled=available;
+        }
 
         async Task Run(string kind)
         {
@@ -48,7 +51,7 @@ internal sealed partial class AssistantProviderSettings
             using var check=new CancellationTokenSource(replay?TimeSpan.FromSeconds(20):TimeSpan.FromMinutes(3));
             pending=check;
             cancel.IsEnabled=true;
-            foreach(var button in startButtons)button.IsEnabled=false;
+            RefreshButtons();
             bool began=false;
 
             void WhileRunning(Action update)
@@ -72,7 +75,7 @@ internal sealed partial class AssistantProviderSettings
 
             try
             {
-                ai.BeginSpeechCheck(check.Cancel);
+                ai.BeginSpeechCheck(check.Cancel,usesMicrophone:kind!="sample");
                 began=true;
                 ShowStatus(Localization.Text("Preparing the audio check…"));
                 await ai.WaitForMicrophoneRelease().WaitAsync(check.Token);
@@ -108,11 +111,14 @@ internal sealed partial class AssistantProviderSettings
                 pending=null;
                 level.Visibility=Visibility.Collapsed;
                 cancel.IsEnabled=false;
-                foreach(var button in startButtons)button.IsEnabled=true;
                 if(began)ai.EndSpeechCheck();
+                RefreshButtons();
             }
         }
 
+        microphone.Click+=(_,_)=>_=Run("microphone");
+        transcription.Click+=(_,_)=>_=Run("transcription");
+        sample.Click+=(_,_)=>_=Run("sample");
         body.Children.Add(new WrapPanel{Children={microphone,cancel}});
         body.Children.Add(feedback);
         body.Children.Add(level);
@@ -120,7 +126,8 @@ internal sealed partial class AssistantProviderSettings
         modelHint.Margin=new(0,14,0,6);
         body.Children.Add(modelHint);
         body.Children.Add(new WrapPanel{Children={transcription,sample}});
-        body.Unloaded+=(_,_)=>pending?.Cancel();
+        body.Loaded+=(_,_)=>{ai.Changed+=RefreshButtons;RefreshButtons();};
+        body.Unloaded+=(_,_)=>{ai.Changed-=RefreshButtons;pending?.Cancel();};
         body.IsVisibleChanged+=(_,_)=>{if(!body.IsVisible)pending?.Cancel();};
         var expander=new Expander{Header=Localization.Text("Test microphone & speech"),Content=body,Margin=new(0,12,0,8)};
         UI.LocalizedName(expander,"Speech checks");

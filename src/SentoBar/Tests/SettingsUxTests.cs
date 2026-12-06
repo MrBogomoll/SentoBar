@@ -9,6 +9,19 @@ internal static class SettingsUxTests
     internal static void Run(Action<string,Action> test)
     {
         void Assert(bool value){if(!value)throw new Exception("Settings UX invariant failed");}
+        test("Settings number editors accept both Russian decimals and old dot values and reject non-finite input",()=>
+        {
+            string language=Localization.Language;
+            try
+            {
+                Localization.Configure(new Settings{UiLanguage="ru"});
+                Assert(SettingsWindow.TrySettingNumber("1,5",out var local) && local==1.5);
+                Assert(SettingsWindow.TrySettingNumber("1.5",out var invariant) && invariant==1.5);
+                Assert(!SettingsWindow.TrySettingNumber("NaN",out _) && !SettingsWindow.TrySettingNumber("1e500",out _));
+                Assert(SettingsWindow.FormatSettingNumber(1.5)=="1,5");
+            }
+            finally{Localization.Configure(new Settings{UiLanguage=language});}
+        });
         test("Exact countdown seconds survive normalization and legacy minute migration",()=>
         {
             var old=new Settings{FocusMinutes=37,BreakMinutes=11};old.Normalize();Assert(old.FocusSeconds==2220 && old.BreakSeconds==660);

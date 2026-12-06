@@ -21,7 +21,7 @@ internal static class StabilityDiagnostics
             var items=app.Settings.Widgets;var before=items.Select(w=>(w.Id,w.Enabled)).ToArray();var moving=items[^1];var target=items[0];
             var grip=Diagnostics.Descendants(section).OfType<Button>().Single(b=>AutomationProperties.GetName(b)==Localization.Format("Drag to reorder {0}",Localization.Text(Settings.Names[target.Id])));
             grip.BringIntoView();window.UpdateLayout();var card=(Border)((DockPanel)grip.Parent).Parent;
-            var data=new DataObject("SentoBar.Order.widgets",moving);
+            var data=new DataObject("SentoBar.Order.widgets",moving.Id);
             var point=card.TranslatePoint(new Point(2,2),(UIElement)PresentationSource.FromVisual(card).RootVisual);
             var drop=(DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs),BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new object[]{data,DragDropKeyStates.None,DragDropEffects.Move,card,point},null)!;
             int expected=drop.GetPosition(card).Y>card.ActualHeight/2?1:0;drop.RoutedEvent=DragDrop.DropEvent;card.RaiseEvent(drop);await Task.Delay(500);

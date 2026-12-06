@@ -13,11 +13,11 @@ internal sealed partial class AssistantRuntime
     private AssistantSetupReadiness? setupCache;
     internal static string ConnectionIdentity(AssistantProvider p)=>string.Join("\n",p.Id,p.Backend,p.Protocol,p.BaseUrl,p.Model);
     internal AssistantSetupReadiness Setup=>setupCache??=AssessSetup();
-    internal bool VoiceNeedsChat=>(Options.LocalVoice.Enabled ||
+    internal bool VoiceNeedsChat=>Options.VoiceInputEnabled && (Options.LocalVoice.Enabled ||
         Provider?.UsesChatGptPlan==true && !Setup.Voice.Configured) && !Setup.Chat.Configured;
     internal bool VoiceActive=>connecting || VoiceConnected;
     internal string VoiceAction=>VoiceActive?"End conversation":
-        VoiceNeedsChat?"Set up chat":!Options.Enabled || !Setup.Voice.Configured?"Set up voice":
+        !Options.VoiceInputEnabled?"Voice settings":VoiceNeedsChat?"Set up chat":!Options.Enabled || !Setup.Voice.Configured?"Set up voice":
         State==AssistantState.Error?"Try again":"Start conversation";
     internal string VoiceSetupHint=>VoiceNeedsChat?Setup.Chat.Title:
         !Options.Enabled?Localization.Text("Turn on Sento in Voice settings.") :
@@ -47,7 +47,8 @@ internal sealed partial class AssistantRuntime
         var text=ChatSetupFor(Provider);
         AssistantSetupState speech;
         var local=Options.LocalVoice;
-        if(Speech.Busy)speech=new(false,false,Localization.Text("Updating speech components"),Speech.Status);
+        if(!Options.VoiceInputEnabled)speech=new(false,false,Localization.Text(VoiceInputOff),Localization.Text("Turn on voice input in Voice settings."));
+        else if(Speech.Busy)speech=new(false,false,Localization.Text("Updating speech components"),Speech.Status);
         else if(!local.Enabled)
         {
             var provider=VoiceProvider;

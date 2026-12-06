@@ -5,14 +5,13 @@ using System.Windows.Media;
 namespace SentoBar;
 public sealed partial class SettingsWindow
 {
-    private void ControlColorSettings()
+    private void AddControlColors(StackPanel colors)
     {
-        var s=app.Settings;var colors=new StackPanel();
+        var s=app.Settings;
         void Changed(Action action){action();previewMode="Panel";previewContent="Control colors";}
         ColorControl(colors,"Control background",s.ControlFill,v=>Changed(()=>s.ControlFill=v),new[]{"#16171B","#101010","#15202A","#211E1B"});
         ColorControl(colors,"Control outlines",s.ControlBorder,v=>Changed(()=>s.ControlBorder=v),new[]{"#303238","#202125","#4B5664","#645C50"});
         ColorControl(colors,"Selected controls",s.SelectionFill,v=>Changed(()=>s.SelectionFill=v),new[]{"#34373E","#22252B","#304455","#514A3D"});
-        page.Children.Add(Section("Controls & outlines",UI.Caption("Colors for standard buttons, fields and selections on the dock.",11,UI.Muted),colors));
     }
     private FrameworkElement DetachedExample()
     {

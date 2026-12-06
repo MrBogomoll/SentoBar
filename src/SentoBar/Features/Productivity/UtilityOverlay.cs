@@ -57,6 +57,8 @@ public sealed partial class OverlayWindow
     private static readonly (string mode,string title)[] toolChoices={ ("files","File shelf"),("notes","Notes"),("tasks","Tasks"),("clips","Clipboard"),("calendar","Calendar"),("awake","Keep awake"),("weather","Weather"),("power","Power plan") };
     private bool ToolOn(string id)=>app.Settings.ToolEnabled(id) || app.Settings.HoverViews.Any(view=>view.Id==id && view.Enabled && HoverPagePolicy.Available(app.Settings,id));
     private readonly DispatcherTimer noteSave=new(){Interval=TimeSpan.FromMilliseconds(350)};
+    private TextBlock? mainNoteSaveStatus;
+    private bool mainNoteSaveFailed;
     private ContextMenu? audioMenu;
     private FrameworkElement BuildToolsPage()
     {
@@ -114,12 +116,24 @@ public sealed partial class OverlayWindow
         {
             write.Children.Add(UI.Caption("Note title (optional)",11,UI.Muted));
             var title=UI.CaptionInput("Note title",p.NoteTitle,"Leave blank to use the first phrase.");mainNoteTitleEditor=title;title.MaxLength=ProductivityService.MaxNoteTitleLength;title.Padding=new(12,7,12,7);title.Margin=new(0,4,0,10);write.Children.Add(title);
-            title.TextChanged+=(_,_)=>{if(syncingNote)return;p.NoteTitle=title.Text;noteSave.Stop();noteSave.Start();};
+            void ScheduleSave()
+            {
+                mainNoteSaveFailed=false;
+                UpdateMainNoteSaveStatus();
+                noteSave.Stop();
+                noteSave.Start();
+            }
+            title.TextChanged+=(_,_)=>{if(syncingNote)return;p.NoteTitle=title.Text;ScheduleSave();};
             var note=UI.Input(Localization.Text("Quick notes"),p.Note);mainNoteEditor=note;note.AcceptsReturn=true;note.TextWrapping=TextWrapping.Wrap;note.Height=110;note.VerticalContentAlignment=VerticalAlignment.Top;note.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;note.MaxLength=50000;note.Padding=new(13);note.Margin=new(0);
             var editor=new Grid();editor.Children.Add(note);var placeholder=UI.Text(Localization.Text("Capture a thought…"),13,UI.Muted);placeholder.IsHitTestVisible=false;placeholder.VerticalAlignment=VerticalAlignment.Top;placeholder.Margin=new(14);editor.Children.Add(placeholder);write.Children.Add(editor);
-            var meta=UI.Text(Localization.Text("Saved on this device"),10,UI.Muted);meta.Margin=new(2,9,0,2);write.Children.Add(meta);
+            var meta=UI.Caption("",10,UI.Muted);
+            meta.Margin=new(2,9,0,2);
+            mainNoteSaveStatus=meta;
+            Accessibility.Live(meta);
+            write.Children.Add(meta);
+            UpdateMainNoteSaveStatus();
             void Placeholder()=>placeholder.Visibility=note.Text.Length==0?Visibility.Visible:Visibility.Collapsed;Placeholder();
-            note.TextChanged+=(_,_)=>{if(!syncingNote)p.Note=note.Text;Placeholder();noteSave.Stop();noteSave.Start();};
+            note.TextChanged+=(_,_)=>{if(!syncingNote){p.Note=note.Text;ScheduleSave();}Placeholder();};
             var actions=new WrapPanel{Margin=new(0,8,0,0)};
             var save=UI.CaptionButton("Save to library",()=>{FlushNotes();meta.Text=Localization.Text(p.SaveDraftToLibrary()?"Note saved to your library. The quick draft is unchanged.":"Could not save this note. Check the library capacity or try again.");});
             save.IsEnabled=!string.IsNullOrWhiteSpace(p.Note);note.TextChanged+=(_,_)=>save.IsEnabled=!string.IsNullOrWhiteSpace(note.Text);actions.Children.Add(save);
@@ -141,12 +155,23 @@ public sealed partial class OverlayWindow
         if(utilityMutating || toolsMode is not ("files" or "notes" or "tasks" or "clips") || (toolsMode=="notes" && Keyboard.FocusedElement is TextBox))return;
         RefreshTools();
     }
+    private void UpdateMainNoteSaveStatus()
+    {
+        if(mainNoteSaveStatus==null)return;
+        string message=!app.Productivity.DraftNeedsSave?"Saved on this device":
+            mainNoteSaveFailed?"Could not save. Your text is still in the editor.":"Saving changes…";
+        Accessibility.Announce(mainNoteSaveStatus,Localization.Text(message));
+    }
     private void FlushNotes()
     {
         noteSave.Stop();
         if(app.Productivity is not {DraftNeedsSave:true} productivity)return;
         utilityMutating=true;
-        try{productivity.Save();}
+        try
+        {
+            mainNoteSaveFailed=!productivity.Save();
+            UpdateMainNoteSaveStatus();
+        }
         finally{utilityMutating=false;}
     }
     private void MutateUtility(Action action){utilityMutating=true;try{action();}catch(Exception ex){app.Store.Log(ex);app.Notify(Localization.Text("Could not complete the action"),ex.Message);}finally{utilityMutating=false;}RefreshTools();}

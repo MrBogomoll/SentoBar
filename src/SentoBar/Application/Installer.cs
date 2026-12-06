@@ -96,7 +96,7 @@ internal static class Installer
         RemoveRetiredHostFiles(target,source);
         string installedIcon=WriteIcon(target);
         File.WriteAllText(Path.Combine(target,"Uninstall.ps1"),Uninstaller,new System.Text.UTF8Encoding(true));
-        foreach(var name in new[]{"LICENSE","LUCIDE-LICENSE.txt","MANROPE-OFL.txt","NAudio-LICENSE.txt","System.Speech-LICENSE.txt","DOTNET-LICENSE.txt","DOTNET-ThirdPartyNotices.txt","ROMAJI-ThirdPartyNotices.txt","LYRICS-LANGUAGE-LICENSE.txt"})
+        foreach(var name in new[]{"LICENSE","LUCIDE-LICENSE.txt","MANROPE-OFL.txt","NAudio-LICENSE.txt","System.Speech-LICENSE.txt","DOTNET-LICENSE.txt","DOTNET-ThirdPartyNotices.txt","ROMAJI-ThirdPartyNotices.txt","LYRICS-LANGUAGE-LICENSE.txt","WebView2-Notices.txt"})
         {
             using var license=typeof(Installer).Assembly.GetManifestResourceStream("SentoBar."+name);
             if(license!=null){using var reader=new StreamReader(license);File.WriteAllText(Path.Combine(target,name),reader.ReadToEnd());}
@@ -202,7 +202,7 @@ internal static class Installer
     {
         RemoveRetiredHostFiles(folder,source);
         // Moving an installation removes only shipped files, never unrelated files.
-        foreach(string name in new[]{"SentoBar.exe","Uninstall.ps1","LICENSE","LUCIDE-LICENSE.txt","MANROPE-OFL.txt","NAudio-LICENSE.txt","System.Speech-LICENSE.txt","DOTNET-LICENSE.txt","DOTNET-ThirdPartyNotices.txt","ROMAJI-ThirdPartyNotices.txt","LYRICS-LANGUAGE-LICENSE.txt"})
+        foreach(string name in new[]{"SentoBar.exe","Uninstall.ps1","LICENSE","LUCIDE-LICENSE.txt","MANROPE-OFL.txt","NAudio-LICENSE.txt","System.Speech-LICENSE.txt","DOTNET-LICENSE.txt","DOTNET-ThirdPartyNotices.txt","ROMAJI-ThirdPartyNotices.txt","LYRICS-LANGUAGE-LICENSE.txt","WebView2-Notices.txt"})
         {
             string path=Path.Combine(folder,name);if(string.Equals(path,source,StringComparison.OrdinalIgnoreCase))continue;
             try{if(File.Exists(path))File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}

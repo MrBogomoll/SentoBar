@@ -18,7 +18,14 @@ internal sealed partial class AssistantProviderSettings
     {
         if(voiceSetup==null)return;
         SelectSetupSection("Voice");connectionEditor.IsExpanded=false;selectVoicePage?.Invoke("Setup");
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>voiceSetup.BringIntoView(new Rect(0,0,Math.Max(1,voiceSetup.ActualWidth),40))));
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>
+        {
+            if(!ai.Options.VoiceInputEnabled && voiceInputSwitch!=null)
+            {
+                voiceInputSwitch.BringIntoView();
+                voiceInputSwitch.Focus();
+            }
+        }));
     }
     private FrameworkElement LocalVoiceSettings()
     {
@@ -114,9 +121,11 @@ internal sealed partial class AssistantProviderSettings
                 var current=ai.Options.LocalVoice;var next=new AssistantLocalVoiceOptions{Enabled=mode.SelectedIndex==2,Managed=false,OwnModels=false,OwnAsrEngine=current.OwnAsrEngine,OwnAsrPath=current.OwnAsrPath,OwnTtsEngine=current.OwnTtsEngine,OwnTtsPath=current.OwnTtsPath,OwnSpeaker=current.OwnSpeaker,ManagedAsr=current.ManagedAsr,ManagedTts=current.ManagedTts,ManagedGpu=current.ManagedGpu,SpeechPreference=current.SpeechPreference,SpeechLanguage=current.SpeechLanguage,Tier=tier.SelectedItem as string??"Light · CPU",AsrProtocol=asrProtocol.SelectedItem as string??"WhisperCpp",AsrUrl=asrUrl.Text.Trim(),AsrModel=asrModel.Text.Trim(),TtsEngine=tts.SelectedItem as string??"Windows voice",TtsUrl=ttsUrl.Text.Trim(),TtsModel=ttsModel.Text.Trim(),Voice=voice.Text.Trim(),SilenceMs=(int)silence.Value,Sensitivity=sensitivity.Value};
                 next.StreamReplies=current.StreamReplies;
                 if(next.Enabled){LocalAssistantVoice.Endpoint(next.AsrUrl);if(next.TtsEngine!="Windows voice")LocalAssistantVoice.Endpoint(next.TtsUrl);if(next.AsrModel.Length>160 || next.TtsModel.Length>160 || next.Voice.Length>160)throw new InvalidOperationException(Localization.Text("Model and voice IDs must be at most 160 characters."));}
-                ai.Options.LocalVoice=next;if(!SaveConfiguration(Localization.Text("Voice setup"))){speechStatus.Text=status.Text;return;}speechStatus.Text=Localization.Text("Voice setup saved. Open Voice mode and choose Start conversation.");
+                ai.SaveVoiceOptions(next);
+                speechStatus.Text=Localization.Text(ai.Options.VoiceInputEnabled?"Voice setup saved. Open Voice mode and choose Start conversation.":"Voice setup saved. Turn on voice input to start a conversation.");
+                Feedback(speechStatus.Text,success:true);
             }
-            catch(Exception ex){speechStatus.Text=ex.Message;}
+            catch(Exception ex){speechStatus.Text=ex.Message;Feedback(speechStatus.Text,error:true);}
         },true);p.Children.Add(saveVoice);void SaveVisibility()=>saveVoice.Visibility=mode.SelectedIndex==1?Visibility.Collapsed:Visibility.Visible;mode.SelectionChanged+=(_,_)=>SaveVisibility();SaveVisibility();
         speechStatus.Margin=new(0,8,0,10);p.Children.Add(speechStatus);
         var streaming=new CheckBox{Content=Localization.Text("Stream replies for faster speech"),IsChecked=options.StreamReplies,Margin=new(0,6,0,8)};

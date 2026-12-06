@@ -45,7 +45,7 @@ public sealed partial class OverlayWindow
         if(peekId=="clips" && clips!=clipboardPeekKey)
         {
             clipboardPeekKey=clips;peekClipboard.Children.Clear();
-            if(!p.ClipboardEnabled)peekClipboard.Children.Add(UI.Text(Localization.Text("History is off. Enable it in Settings → Controls."),11,UI.Muted));
+            if(!p.ClipboardEnabled)peekClipboard.Children.Add(UI.Text(Localization.Text("Recording is off. You can enable it in clipboard settings."),11,UI.Muted));
             else if(p.Clips.Count==0)peekClipboard.Children.Add(UI.Text(Localization.Text("Nothing captured yet"),11,UI.Muted));
             else foreach(var clip in p.Clips.Take(2))
             {

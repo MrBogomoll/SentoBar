@@ -43,7 +43,7 @@ public sealed partial class SettingsWindow
                 if(MessageBox.Show(this,Localization.Text("Restore the previous app and its saved settings? Changes to settings and JSON profile data since that backup will be replaced. Local media files are kept."),Localization.Text("Restore previous version"),MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
                 try{await UpdateHandoff.Prepare(app,true);}catch(Exception ex){updateStatus.Text=ex.Message;app.Store.Log(ex);}
             }),
-            UI.Caption("Downloads use official GitHub releases. SHA-256 checks integrity; unsigned checksums do not establish publisher identity. Windows security checks remain enabled.",11,UI.Muted)));
+            SettingsNote("Downloads use official GitHub releases. SHA-256 checks integrity; unsigned checksums do not establish publisher identity. Windows security checks remain enabled.",11,UI.Muted)));
         downloadUpdate.ToolTip=Localization.Text("Download the official setup for this app's architecture and verify its size, version and SHA-256.");
         installUpdate.ToolTip=Localization.Text("Save, create a recovery copy, install the verified update and reopen SentoBar.");
         UpdateControls();

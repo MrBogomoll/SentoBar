@@ -14,6 +14,7 @@ public sealed partial class OverlayWindow
     private readonly TextBlock awakeMark=UI.Text("●",9,UI.Brush("#B4F272"));
     private TextBlock? awakeStatus;
     private bool commandOpen,calendarEditing,calendarMonthExpanded;
+    private CalendarEvent? calendarEditedEvent;
     private TextBox? commandInput;
     private readonly StackPanel commandResults=new();
     private readonly List<Button> commandButtons=new();
@@ -84,8 +85,10 @@ public sealed partial class OverlayWindow
         yield return (Localization.Text("Open Settings"),Localization.Text("Appearance, widgets, and interaction"),app.ShowSettings);
         foreach(var pair in new[]{("media",Localization.Text("Media controls")),("timer",Localization.Text("Timer")),("focus",Localization.Text("Focus")),("status",Localization.Text("System status")),("access",Localization.Text("Quick launch"))})
         {
-            var page=pair.Item1;if(!app.Settings.Widgets.Any(w=>w.Enabled && PageFor(w.Id)==page))continue;
-            yield return (pair.Item2,Localization.Text("Open this island page"),()=>{CloseCommands();if(app.Settings.CompactLayout)SelectPage(page);});
+            var page=pair.Item1;
+            var widget=app.Settings.Widgets.FirstOrDefault(w=>w.Enabled && PageFor(w.Id)==page);
+            if(widget==null)continue;
+            yield return (pair.Item2,Localization.Text("Open this island page"),()=>OpenCommandWidget(widget.Id));
         }
         if(Settings.ToolNames.Keys.Any(ToolOn))
         {
@@ -95,6 +98,15 @@ public sealed partial class OverlayWindow
         if(app.Awake.Active)yield return(Localization.Text("Stop keep awake"),Localization.Text("Restore normal Windows idle behavior"),()=>{app.Awake.Stop();RefreshCommands();});
         foreach(var shortcut in app.Settings.Shortcuts.Where(_=>WidgetOn("shortcuts")))
         {var item=shortcut;yield return(item.Name,item.Target,()=>{ShortcutService.Open(item);Collapse();});}
+    }
+    private void OpenCommandWidget(string id)
+    {
+        CloseCommands();
+        if(app.Settings.CompactLayout){SelectPage(PageFor(id));return;}
+        var card=widgets.Children.OfType<Border>().FirstOrDefault(element=>System.Windows.Automation.AutomationProperties.GetAutomationId(element)=="Widget "+id);
+        if(card==null)return;
+        widgets.UpdateLayout();
+        card.BringIntoView();
     }
     private void RefreshCommands()
     {
@@ -145,14 +157,62 @@ public sealed partial class OverlayWindow
         if(!DateOnly.TryParseExact(date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day) || !TimeOnly.TryParseExact(time,"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var clock))throw new ArgumentException(Localization.Text("Use YYYY-MM-DD dates and HH:mm times."));
         var value=day.ToDateTime(clock,DateTimeKind.Unspecified);if(zone.IsInvalidTime(value) || zone.IsAmbiguousTime(value))throw new ArgumentException(Localization.Text("This time is skipped or repeated by daylight saving. Choose a different time."));return new(value,zone.GetUtcOffset(value));
     }
+    private void OpenCalendarEditor(CalendarEvent? item=null)
+    {
+        calendarEditedEvent=item;
+        calendarEditing=true;
+        RefreshTools();
+        scroll.ScrollToTop();
+    }
+    private void CloseCalendarEditor()
+    {
+        calendarEditedEvent=null;
+        calendarEditing=false;
+        RefreshTools();
+    }
     private void BuildEventEditor(StackPanel panel)
     {
-        panel.Children.Add(UI.Heading(Localization.Text("New local event"),18));var hint=UI.Text(Localization.Text("Saved on this device. Times use your Windows time zone."),11,UI.Muted);hint.Margin=new(0,8,0,12);panel.Children.Add(hint);
-        var title=UI.Input(Localization.Text("Event title"),"");title.MaxLength=120;panel.Children.Add(UI.Text(Localization.Text("Title"),11,UI.Muted));panel.Children.Add(title);
-        TextBox startDate=UI.Input(Localization.Text("Event start date"),calendarDay.ToString("yyyy-MM-dd")),startTime=UI.Input(Localization.Text("Event start time"),"09:00"),endDate=UI.Input(Localization.Text("Event end date"),calendarDay.ToString("yyyy-MM-dd")),endTime=UI.Input(Localization.Text("Event end time"),"10:00");
-        void DateRow(string label,TextBox date,TextBox time){panel.Children.Add(UI.Text(label+Localization.Text(" · YYYY-MM-DD / HH:mm"),11,UI.Muted));var row=new Grid();row.ColumnDefinitions.Add(new());row.ColumnDefinitions.Add(new(){Width=new GridLength(83)});date.Margin=new(0,4,10,8);time.Margin=new(0,4,0,8);Grid.SetColumn(time,1);row.Children.Add(date);row.Children.Add(time);panel.Children.Add(row);}
-        DateRow(Localization.Text("Start"),startDate,startTime);DateRow(Localization.Text("End"),endDate,endTime);panel.Children.Add(UI.Text(Localization.Text("Meeting URL · optional http(s)"),11,UI.Muted));var url=UI.Input(Localization.Text("Meeting URL"),"");url.MaxLength=2048;panel.Children.Add(url);var status=UI.Text("",11,UI.Muted);panel.Children.Add(status);
-        var save=UI.Button(Localization.Text("Save event"),()=>{try{var start=EventTime(startDate.Text,startTime.Text,TimeZoneInfo.Local);var end=EventTime(endDate.Text,endTime.Text,TimeZoneInfo.Local);app.Calendar.Add(title.Text,start,end,url.Text);calendarEditing=false;calendarDay=start.LocalDateTime.Date;calendarMonth=new(calendarDay.Year,calendarDay.Month,1);RefreshTools();}catch(Exception ex){app.Store.Log(ex);status.Text=ex.Message;}},true);
-        panel.Children.Add(GlassDockAppearance.ActionRow(save,UI.Button(Localization.Text("Cancel"),()=>{calendarEditing=false;RefreshTools();})));
+        CalendarEvent? item=calendarEditedEvent;
+        CultureInfo format=CultureInfo.InvariantCulture;
+        var startDefault=item?.Start.LocalDateTime??calendarDay.Date.AddHours(9);
+        var endDefault=item?.End.LocalDateTime??calendarDay.Date.AddHours(10);
+        panel.Children.Add(UI.Heading(Localization.Text(item==null?"New local event":"Edit event"),18));
+        var hint=UI.Caption("Saved on this device. Times use your Windows time zone.",11,UI.Muted);
+        hint.Margin=new(0,8,0,12);panel.Children.Add(hint);
+        var title=UI.Input(Localization.Text("Event title"),item?.Title??"");
+        title.MaxLength=120;panel.Children.Add(UI.Caption("Title",11,UI.Muted));panel.Children.Add(title);
+        TextBox startDate=UI.Input(Localization.Text("Event start date"),startDefault.ToString("yyyy-MM-dd",format));
+        TextBox startTime=UI.Input(Localization.Text("Event start time"),startDefault.ToString("HH:mm",format));
+        TextBox endDate=UI.Input(Localization.Text("Event end date"),endDefault.ToString("yyyy-MM-dd",format));
+        TextBox endTime=UI.Input(Localization.Text("Event end time"),endDefault.ToString("HH:mm",format));
+        void DateRow(string label,TextBox date,TextBox time)
+        {
+            panel.Children.Add(UI.Text(Localization.Text(label)+Localization.Text(" · YYYY-MM-DD / HH:mm"),11,UI.Muted));
+            var row=new Grid();row.ColumnDefinitions.Add(new());row.ColumnDefinitions.Add(new(){Width=new GridLength(83)});
+            date.Margin=new(0,4,10,8);time.Margin=new(0,4,0,8);Grid.SetColumn(time,1);
+            row.Children.Add(date);row.Children.Add(time);panel.Children.Add(row);
+        }
+        DateRow("Start",startDate,startTime);DateRow("End",endDate,endTime);
+        panel.Children.Add(UI.Caption("Meeting URL · optional http(s)",11,UI.Muted));
+        var url=UI.Input(Localization.Text("Meeting URL"),item?.MeetingUrl??"");
+        url.MaxLength=2048;panel.Children.Add(url);
+        var status=UI.Text("",11,UI.Muted);
+        Accessibility.Live(status);
+        panel.Children.Add(status);
+        var save=UI.CaptionButton("Save event",()=>
+        {
+            try
+            {
+                var start=EventTime(startDate.Text,startTime.Text,TimeZoneInfo.Local);
+                var end=EventTime(endDate.Text,endTime.Text,TimeZoneInfo.Local);
+                if(item==null)app.Calendar.Add(title.Text,start,end,url.Text);
+                else app.Calendar.Update(item.Id,title.Text,start,end,url.Text);
+                calendarDay=start.LocalDateTime.Date;
+                calendarMonth=new(calendarDay.Year,calendarDay.Month,1);
+                CloseCalendarEditor();
+            }
+            catch(Exception ex){app.Store.Log(ex);Accessibility.Announce(status,ex.Message);}
+        },true);
+        panel.Children.Add(GlassDockAppearance.ActionRow(save,UI.CaptionButton("Cancel",CloseCalendarEditor)));
     }
 }

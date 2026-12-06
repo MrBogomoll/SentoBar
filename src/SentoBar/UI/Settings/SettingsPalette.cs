@@ -104,7 +104,7 @@ internal static class SettingsPalette
             glass.GradientStops.Add(new(Color.FromArgb(alpha,Mix(color.R,flat.R),Mix(color.G,flat.G),Mix(color.B,flat.B)),i/(double)(colors.Length-1)));
         }
         glass.Freeze();d["SettingsCanvas"]=glass;
-        d["SettingsRowPadding"]=s.WindowCompact?new Thickness(18,5,16,5):new Thickness(20,10,18,10);
+        d["SettingsRowPadding"]=new Thickness(20,10,18,10);
         Add("PopupFill",light?"#F7F7F7":"#303030");d["MenuBorder"]=d["ControlBorder"];
         Add("SettingsCaption",light?"#40FFFFFF":"#25000000");
         if(Accessibility.HighContrast)

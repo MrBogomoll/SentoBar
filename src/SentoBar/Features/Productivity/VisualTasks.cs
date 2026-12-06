@@ -12,20 +12,7 @@ public sealed partial class OverlayWindow
     private void SizeTaskViewport(double panelHeight)
     {
         if(toolsMode!="tasks" || taskViewport?.Parent!=toolsContent || !body.IsAncestorOf(taskViewport))return;
-        double remaining=(panelHeight-PanelFramePadding)/app.Settings.PanelScale;
-        var constraint=new Size(bodyWidth,double.PositiveInfinity);
-        // Reserve room for the composer, title and surrounding panel controls.
-        for(FrameworkElement child=taskViewport;child!=body && child.Parent is Panel parent;child=parent)
-        {
-            if(parent is not StackPanel {Orientation:Orientation.Vertical})continue;
-            foreach(FrameworkElement sibling in parent.Children)
-            {
-                if(sibling==child || sibling.Visibility==Visibility.Collapsed)continue;
-                sibling.Measure(constraint);
-                remaining-=sibling.DesiredSize.Height;
-            }
-        }
-        taskViewport.MaxHeight=Math.Max(22,remaining-2);
+        taskViewport.MaxHeight=Math.Max(22,RemainingPanelHeight(taskViewport,panelHeight));
     }
 
     private void BuildVisualTasks()

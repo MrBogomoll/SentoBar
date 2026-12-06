@@ -12,11 +12,67 @@ using System.Threading.Tasks;
 
 namespace SentoBar;
 
-internal sealed record LyricLine(double At,string Text);
+internal readonly record struct LyricPart(int Offset,int Length,double Start,double? End)
+{
+    internal double Progress(double position,double lineEnd)
+    {
+        if(position<Start)return 0;
+        double end=End??lineEnd;
+        return end>Start?Math.Clamp((position-Start)/(end-Start),0,1):1;
+    }
+}
+internal sealed record LyricLine(double At,string Text,LyricPart[]? Parts=null);
 internal sealed record LyricResult(LyricLine[] Lines,string Status,string Plain="");
 internal static class LyricTiming
 {
-    private static readonly Regex stamps=new(@"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
+    private const string TimePattern=@"(\d{1,4}):(\d{2})(?:[.:](\d{1,3}))?";
+    private static readonly Regex stamps=new(@"\["+TimePattern+@"\]",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
+    private static readonly Regex wordStamps=new(@"<(?<close>/?)"+TimePattern+@">",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
+    private static double? Timestamp(Match match)
+    {
+        int seconds=int.Parse(match.Groups[2].Value,CultureInfo.InvariantCulture);
+        if(seconds>=60)return null;
+        string fraction=match.Groups[3].Value;
+        return int.Parse(match.Groups[1].Value,CultureInfo.InvariantCulture)*60+seconds+(fraction.Length==0?0:int.Parse(fraction,CultureInfo.InvariantCulture)/Math.Pow(10,fraction.Length));
+    }
+    private static string ParseParts(string source,out LyricPart[]? parts)
+    {
+        parts=null;
+        var matches=wordStamps.Matches(source);
+        if(matches.Count==0)return source.Trim();
+        var text=new System.Text.StringBuilder();
+        var timed=new List<LyricPart>();
+        int from=0;
+        double? start=null;
+        foreach(Match stamp in matches)
+        {
+            double? at=Timestamp(stamp);
+            if(at==null)continue;
+            Append(stamp.Index,at);
+            start=stamp.Groups["close"].Length==0?at:null;
+            from=stamp.Index+stamp.Length;
+        }
+        Append(source.Length,null);
+        string raw=text.ToString(),trimmed=raw.Trim();
+        int leading=raw.Length-raw.TrimStart().Length;
+        int length=Math.Min(trimmed.Length,500);
+        var visible=timed.Where(part=>part.Offset-leading<length)
+            .Select(part=>part with{Offset=part.Offset-leading,Length=Math.Min(part.Length,length-(part.Offset-leading))}).ToArray();
+        if(visible.Length>0)parts=visible;
+        return trimmed;
+
+        void Append(int until,double? end)
+        {
+            string segment=source[from..until];
+            string content=segment.Trim();
+            if(start.HasValue && content.Length>0 && (!end.HasValue || end>=start))
+            {
+                int indentation=segment.Length-segment.TrimStart().Length;
+                timed.Add(new LyricPart(text.Length+indentation,content.Length,start.Value,end));
+            }
+            text.Append(segment);
+        }
+    }
     internal static LyricLine[] Parse(string source)
     {
         if(source.Length>512*1024)throw new InvalidDataException(Localization.Text("Lyrics are too large."));
@@ -26,12 +82,19 @@ internal static class LyricTiming
         foreach(string raw in source.Split('\n').Take(5000))
         {
             if(result.Count>=10000)break;
-            var matches=stamps.Matches(raw);if(matches.Count==0)continue;string text=stamps.Replace(raw,"").Trim();if(text.Length>500)text=text[..500];
+            var matches=stamps.Matches(raw);if(matches.Count==0)continue;
+            string text=ParseParts(stamps.Replace(raw,""),out var parts);if(text.Length>500)text=text[..500];
+            double? first=null;
             foreach(Match time in matches)
             {
-                int seconds=int.Parse(time.Groups[2].Value,CultureInfo.InvariantCulture);if(seconds>=60)continue;
-                string fraction=time.Groups[3].Value;double at=int.Parse(time.Groups[1].Value,CultureInfo.InvariantCulture)*60+seconds+(fraction.Length==0?0:int.Parse(fraction,CultureInfo.InvariantCulture)/Math.Pow(10,fraction.Length))+offset;
-                if(at>=0 && at<=86400)result.Add(new(at,text));
+                if(result.Count>=10000)break;
+                if(Timestamp(time) is not double baseTime)continue;
+                double at=baseTime+offset;
+                first??=baseTime;
+                if(at<0 || at>86400)continue;
+                double shift=offset+(baseTime-first.Value);
+                var shifted=parts?.Select(part=>part with{Start=part.Start+shift,End=part.End+shift}).ToArray();
+                result.Add(new(at,text,shifted));
             }
         }
         return result.OrderBy(line=>line.At).DistinctBy(line=>(line.At,line.Text)).ToArray();
@@ -64,6 +127,7 @@ internal static class LyricTiming
 // are read. Manual authenticated sources use Credential Manager; Automatic uses public sources.
 internal sealed partial class LyricsService : IDisposable
 {
+    private const string KaraokeCachePrefix="Karaoke\n";
     private readonly HttpClient client;
     private readonly IAssistantKeys lyricKeys;
     private readonly Dictionary<string,LyricResult> cache=new();
@@ -82,18 +146,20 @@ internal sealed partial class LyricsService : IDisposable
     private static string TrackKey(string title,string artist,double duration)=>title+"\n"+artist+"\n"+Math.Round(duration);
     internal LyricsService(HttpMessageHandler? handler=null,IAssistantKeys? providerKeys=null)
     {lyricKeys=providerKeys??new AssistantKeys();client=new(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromSeconds(8),MaxResponseContentBufferSize=2*1024*1024};client.DefaultRequestHeaders.UserAgent.ParseAdd("SentoBar/"+AppVersion.Display+" (+https://github.com/MrBogomoll/SentoBar)");}
-    internal async Task Load(string title,string artist,double duration,bool enabled,bool compatible,string? mediaSource=null)
+    internal async Task Load(string title,string artist,double duration,bool enabled,bool compatible,string? mediaSource=null,bool preferWordTiming=false)
     {
         if(disposed)return;
         if(!enabled || !compatible){Cancel();key="";Set(new(Array.Empty<LyricLine>(),enabled?Localization.Text("Choose a music session with a title, artist and playback timeline."):Localization.Text("Lyrics are off.")));return;}
-        string selectedSource=SelectedSource;string next=selectedSource+"\n"+TrackKey(title,artist,duration);if(next==key)return;Cancel();key=next;
+        string selectedSource=SelectedSource;string next=selectedSource+"\n"+TrackKey(title,artist,duration);
+        if(preferWordTiming && selectedSource=="Automatic")next=KaraokeCachePrefix+next;
+        if(next==key)return;Cancel();key=next;
         if(cache.TryGetValue(next,out var found)){Set(found);return;}
         var request=new CancellationTokenSource();pending=request;Set(new(Array.Empty<LyricLine>(),Localization.Text("Finding synced lyrics…")));
         try
         {
             if(selectedSource=="Automatic")
             {
-                var match=await FindAutomatic(title,artist==mediaSource?"":artist,duration,request.Token);
+                var match=await FindAutomatic(title,artist==mediaSource?"":artist,duration,request.Token,preferWordTiming);
                 if(request.IsCancellationRequested || disposed || key!=next)return;
                 var automatic=match==null?new LyricResult(Array.Empty<LyricLine>(),Localization.Text("No matching synced lyrics. Try another source or LRC.")):new LyricResult(LyricTiming.Parse(match.Value.Choice.Lrc),Localization.Text("Synced lyrics · ")+match.Value.Source+Localization.Text(" · Automatic"));
                 if(automatic.Lines.Length>0){if(cache.Count>=20)cache.Remove(cache.Keys.First());cache[next]=automatic;}
@@ -191,14 +257,32 @@ internal sealed partial class LyricsService : IDisposable
     internal void Import(string title,string artist,double duration,string lrc,string origin="Local LRC · this session")
     {
         var lines=LyricTiming.Parse(lrc);if(lines.Length==0)throw new InvalidDataException(Localization.Text("Choose an LRC file with [mm:ss] line timestamps."));
-        Cancel();key=SelectedSource+"\n"+TrackKey(title,artist,duration);var result=new LyricResult(lines,origin=="Local LRC · this session"?Localization.Text("Local LRC · this session"):origin);if(cache.Count>=20)cache.Remove(cache.Keys.First());cache[key]=result;Set(result);
+        RememberImport(title,artist,duration,new LyricResult(lines,origin=="Local LRC · this session"?Localization.Text("Local LRC · this session"):origin));
     }
     internal void ImportPlain(string title,string artist,double duration,string text,string origin)
     {
         if(string.IsNullOrWhiteSpace(text) || text.Length>100000)throw new InvalidDataException(Localization.Text("Plain lyrics are empty or too large."));
-        Cancel();key=SelectedSource+"\n"+TrackKey(title,artist,duration);var result=new LyricResult(Array.Empty<LyricLine>(),origin,text);if(cache.Count>=20)cache.Remove(cache.Keys.First());cache[key]=result;Set(result);
+        RememberImport(title,artist,duration,new LyricResult(Array.Empty<LyricLine>(),origin,text));
     }
-    internal void Retry(){cache.Remove(key);key="";}
+    private void RememberImport(string title,string artist,double duration,LyricResult result)
+    {
+        Cancel();key=SelectedSource+"\n"+TrackKey(title,artist,duration);
+        if(cache.Count>=20)cache.Remove(cache.Keys.First());
+        cache[key]=result;
+        if(SelectedSource=="Automatic")
+        {
+            if(cache.Count>=20)cache.Remove(cache.Keys.First());
+            cache[KaraokeCachePrefix+key]=result;
+        }
+        Set(result);
+    }
+    internal void Retry()
+    {
+        cache.Remove(key);
+        if(key.StartsWith(KaraokeCachePrefix,StringComparison.Ordinal))cache.Remove(key[KaraokeCachePrefix.Length..]);
+        else cache.Remove(KaraokeCachePrefix+key);
+        key="";
+    }
     internal void Cancel(){if(pending!=null){pending.Cancel();pending=null;key="";}}
     public void Dispose(){disposed=true;Cancel();++textRevision;romanizing?.Cancel();romanizing=null;romanized.Clear();client.Dispose();cache.Clear();}
 }

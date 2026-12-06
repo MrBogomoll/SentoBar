@@ -160,7 +160,10 @@
       "Enabled": true
     }
   ],
-  "ClipboardHistory": true,
+  "ClipboardHistory": false,
+  "TranslationProvider": "Offline",
+  "GoogleTranslationUseApi": false,
+  "YandexTranslationUseApi": false,
   "Tools": [
     {
       "Id": "files",
@@ -355,6 +358,7 @@
   "QuietEnd": 7,
   "AutoDownloadUpdates": false,
   "Monitor": "",
+  "MonitorIdentity": "",
   "WeatherCity": "",
   "WeatherLatitude": null,
   "WeatherLongitude": null,

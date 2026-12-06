@@ -7,8 +7,26 @@ namespace SentoBar;
 internal sealed partial class AssistantProviderSettings
 {
     private TextBlock? voiceSetupSummary;
+    private CheckBox? voiceInputSwitch;
     private void BuildVoiceWorkspace(StackPanel host)
     {
+        var voiceInput=new CheckBox{Content=Localization.Text("Voice input"),IsChecked=ai.Options.VoiceInputEnabled};
+        voiceInputSwitch=voiceInput;
+        voiceInput.SetResourceReference(FrameworkElement.StyleProperty,"SettingsSwitch");
+        UI.LocalizedName(voiceInput,"Voice input");
+        voiceInput.Click+=(_,_)=>
+        {
+            try{ai.SetVoiceInputEnabled(voiceInput.IsChecked==true);}
+            catch
+            {
+                voiceInput.IsChecked=ai.Options.VoiceInputEnabled;
+                Feedback(Localization.Text("Not saved · could not save AI preferences. Check the local settings folder."),true);
+            }
+        };
+        host.Children.Add(voiceInput);
+        var voiceInputHint=UI.Caption("Use the microphone for conversations, chat dictation and the wake word.",12,UI.Muted);
+        voiceInputHint.Margin=new(0,6,0,10);
+        host.Children.Add(voiceInputHint);
         voiceSetupSummary=UI.Text("",13,UI.Muted);voiceSetupSummary.Margin=new(0,0,0,16);host.Children.Add(voiceSetupSummary);
         var navigation=new WrapPanel{Margin=new(0,0,0,20)};host.Children.Add(navigation);
         var pages=new Dictionary<string,FrameworkElement>();var buttons=new Dictionary<string,Button>();

@@ -20,47 +20,57 @@ public sealed partial class SettingsWindow
     private readonly Dictionary<string,Button> previewModeButtons=new();
     private TextBlock? previewClockLabel,previewSummaryLabel;
     private readonly TextBlock previewDimensions=UI.Caption("",11,UI.Muted);
-    private FrameworkElement ShapeChoices(Action<string> choose)
+    private void ColorControl(StackPanel parent,string name,string value,Action<string> changed,string[] palette,string? label=null)
     {
-        var grid=new Grid();grid.ColumnDefinitions.Add(new());grid.ColumnDefinitions.Add(new());int index=0;
-        void RefreshSelection()
-        {
-            int selected=app.Settings.UsesTopNotch?0:1;
-            foreach(Button button in grid.Children)
-            {
-                bool active=Grid.GetColumn(button)==selected;
-                button.SetResourceReference(Control.BackgroundProperty,active?"SelectionFill":"ControlFill");
-                button.SetResourceReference(Control.BorderBrushProperty,active?"Accent":"ControlBorder");
-            }
-        }
-        foreach(var shape in new[]{"Mac","iPhone"})
-        {
-            var content=new StackPanel();var silhouette=new Border{Width=110,Height=27,Background=Brushes.Black,Margin=new(0,2,0,10)};silhouette.Clip=IslandGeometry.Create(110,27,12,shape=="Mac");content.Children.Add(silhouette);var label=UI.Caption(shape=="Mac"?"Notch":"Pill",12);label.HorizontalAlignment=HorizontalAlignment.Center;content.Children.Add(label);
-            var button=UI.CaptionButton(shape=="Mac"?"Use notch shape":"Use pill shape",()=>choose(shape));button.Content=content;button.BorderThickness=new(1);button.Padding=new(12);button.Margin=new(index==0?0:6,0,index==0?6:0,0);button.Tag=new CornerRadius(10);Grid.SetColumn(button,index++);grid.Children.Add(button);
-        }
-        grid.Loaded+=(_,_)=>{app.SettingsChanged+=RefreshSelection;RefreshSelection();};
-        grid.Unloaded+=(_,_)=>app.SettingsChanged-=RefreshSelection;
-        RefreshSelection();
-        return grid;
-    }
-    private void ColorControl(StackPanel parent,string name,string value,Action<string> changed,string[] palette)
-    {
-        var caption=UI.Caption(name,12,UI.Muted);caption.Margin=new(0,0,0,8);parent.Children.Add(caption);
         ColorPicker? picker=null;
-        picker=new ColorPicker(name,value,palette,app.Settings.RecentColors,color=>{changed(color);Save();},color=>{app.Settings.RecentColors.RemoveAll(c=>c.Equals(color,StringComparison.OrdinalIgnoreCase));app.Settings.RecentColors.Insert(0,color);app.Settings.RecentColors=app.Settings.RecentColors.Take(8).ToList();picker?.SetRecent(name,app.Settings.RecentColors);Save();});picker.Margin=new(0,0,0,16);parent.Children.Add(picker);
+        picker=new ColorPicker(name,value,palette,app.Settings.RecentColors,color=>{changed(color);Save();},color=>
+        {
+            app.Settings.RecentColors.RemoveAll(c=>c.Equals(color,StringComparison.OrdinalIgnoreCase));
+            app.Settings.RecentColors.Insert(0,color);
+            app.Settings.RecentColors=app.Settings.RecentColors.Take(8).ToList();
+            picker?.SetRecent(name,app.Settings.RecentColors);
+            Save();
+        },label??name);
+        parent.Children.Add(picker);
     }
 
     private void LayoutSettings()
     {
-        DisplaySettings();DockPlacementSettings();DockEditingSettings();var s=app.Settings;var geometry=new StackPanel();AddSlider(geometry,"Closed width",s.Width,180,400,v=>s.Width=v,"px");AddSlider(geometry,"Closed height",s.Height,28,72,v=>s.Height=v,"px");AddSlider(geometry,"Corner radius",s.Radius,0,40,v=>s.Radius=v,"px");AddSlider(geometry,"Horizontal position",s.Horizontal,0,100,v=>s.Horizontal=v,"%");if(s.Preset!="Mac" || s.DockEdge=="Floating")AddSlider(geometry,"Top offset",s.Top,0,Math.Max(150,SystemParameters.WorkArea.Height-72),v=>s.Top=v,"px");page.Children.Add(Section("Closed island",geometry));
-        var panel=new StackPanel();AddSlider(panel,"Panel width",s.PanelWidth,300,960,v=>s.PanelWidth=v,"px");AddSlider(panel,"Maximum panel height",s.PanelMaxHeight,240,1100,v=>s.PanelMaxHeight=v,"px");AddSlider(panel,"Content inset",s.PanelPadding,16,40,v=>s.PanelPadding=v,"px");AddSlider(panel,"Content size",s.PanelScale*100,85,125,v=>s.PanelScale=v/100,"%");AddSlider(panel,"Section spacing",s.SectionGap,8,28,v=>s.SectionGap=v,"px");page.Children.Add(Section("Open panel",Check("Compact panel with tabs",s.CompactLayout,v=>s.CompactLayout=v),Check("Fit panel height to content",s.PanelAutoHeight,v=>s.PanelAutoHeight=v),UI.Caption("Dragging a lower panel corner sets a manual height. With Fit height off, the height limit becomes the fixed panel height; content scrolls inside it.",11,UI.Muted),Advanced("Panel dimensions and spacing",panel)));
-        var hover=new StackPanel();AddSlider(hover,"Preview width",s.HoverWidth,300,760,v=>s.HoverWidth=v,"px");AddSlider(hover,"Preview height",s.HoverHeight,184,440,v=>s.HoverHeight=v,"px");page.Children.Add(Section("Hover preview",hover));
-        page.Children.Add(Section("Layout profile",UI.Row(UI.CaptionButton("Export layout",ExportCustomization),UI.CaptionButton("Import layout",ImportCustomization)),UI.Caption("Includes appearance, layout, widget order and gestures. Personal notes, shortcuts and startup settings are excluded.",11,UI.Muted)));
+        var s=app.Settings;
+        page.Children.Add(PanelCard("Display","Placement",DisplaySettings(),DockPlacementSettings()));
+        var closed=PanelRows(
+            PanelSlider("Closed width","Closed width",s.Width,180,400,v=>s.Width=v,"px",currentValue:()=>s.Width),
+            PanelSlider("Closed height","Closed height",s.Height,28,72,v=>s.Height=v,"px",currentValue:()=>s.Height),
+            PanelSlider("Corner radius","Corner radius",s.Radius,0,40,v=>s.Radius=v,"px"));
+        var mini=PanelRows(
+            PanelSlider("Preview width","Mini panel width",s.HoverWidth,300,760,v=>s.HoverWidth=v,"px",currentValue:()=>s.HoverWidth),
+            PanelSlider("Preview height","Mini panel height",s.HoverHeight,184,440,v=>s.HoverHeight=v,"px",currentValue:()=>s.HoverHeight));
+        var fitHeight=LineToggle("Fit panel height to content","Fit panel height to content",s.PanelAutoHeight,v=>s.PanelAutoHeight=v);
+        fitHeight.IsEnabled=s.CompactLayout;
+        var expanded=PanelRows(
+            PanelSlider("Panel width","Panel width",s.PanelWidth,300,960,v=>s.PanelWidth=v,"px",currentValue:()=>s.PanelWidth),
+            PanelSlider("Maximum panel height","Maximum panel height",s.PanelMaxHeight,240,1100,v=>s.PanelMaxHeight=v,"px",currentValue:()=>s.PanelMaxHeight),
+            fitHeight,
+            PanelSlider("Content inset","Content inset",s.PanelPadding,16,40,v=>s.PanelPadding=v,"px"),
+            PanelSlider("Content size","Content size",s.PanelScale*100,85,125,v=>s.PanelScale=v/100,"%"),
+            PanelSlider("Section spacing","Section spacing",s.SectionGap,8,28,v=>s.SectionGap=v,"px"),
+            PanelDisclosure("Advanced layout","Advanced layout",PanelRows(
+                LineToggle("Compact panel with tabs","Tabbed layout",s.CompactLayout,v=>{s.CompactLayout=v;fitHeight.IsEnabled=v;}),
+                UI.Caption("Turn this off to show all widget cards together. Swipe to switch tabs and normal hover preview require the tabbed layout.",11,UI.Muted))));
+        page.Children.Add(PanelCard("Closed island","Dimensions",
+            PanelDisclosure("Closed island","Closed notch",closed,()=>$"{s.Width:0} × {s.Height:0}"),
+            PanelDisclosure("Hover preview","Mini panel",mini,()=>$"{s.HoverWidth:0} × {s.HoverHeight:0}"),
+            PanelDisclosure("Open panel","Expanded dock",expanded,()=>$"{s.PanelWidth:0} × {s.PanelMaxHeight:0}")));
+        page.Children.Add(PanelDisclosure("Layout profile","Import and export layout",PanelRows(
+            UI.Row(UI.CaptionButton("Export layout",ExportCustomization),UI.CaptionButton("Import layout",ImportCustomization)),
+            UI.Caption("Includes appearance, layout, widgets, gestures and the selected custom picture. Windows wallpaper, notes, shortcuts and startup settings are excluded.",11,UI.Muted))));
     }
     private void AudioSettings()
     {
         SpotifySettings();MediaExperienceSettings();AudioFeedbackSettings();
         page.Children.Add(Section("Music on the dock",
+            LineToggle("Connect to music apps","Connect to music apps",app.Settings.MediaIntegrationEnabled,v=>app.Settings.MediaIntegrationEnabled=v),
+            LineToggle("Control playback from album cover","Control playback from album cover",app.Settings.CoverGestures,v=>app.Settings.CoverGestures=v),
             UI.CaptionButton("Set dock content",()=>Navigate("ClosedDock"))));
         page.Children.Add(Section("Volume mixer",UI.Caption("In the compact media panel, choose the speaker button for volume and mute. The mixer icon opens Apps or Outputs; the chevron opens devices and microphone controls. Choose the media source button to switch playing apps. Tab to a button and press Enter or Space; Esc closes its popover.",12,UI.Muted),UI.CaptionButton("Open volume mixer",()=>app.OpenMixer())));
         var signal=new StackPanel();audioSignalWave=new ActivityVisual{WaveOnly=true,Width=96,Height=16,HorizontalAlignment=HorizontalAlignment.Left,Margin=new(0,4,0,12)};signal.Children.Add(new Border{Child=audioSignalWave,Background=UI.Brush("#303030"),BorderBrush=UI.Brush("#777777"),BorderThickness=new(1),CornerRadius=new(9),Padding=new(12,8,12,0),HorizontalAlignment=HorizontalAlignment.Left,Margin=new(0,5,0,8)});audioSignalState=UI.Caption("Reading selected app…",11,UI.Muted);signal.Children.Add(audioSignalState);
@@ -78,19 +88,44 @@ public sealed partial class SettingsWindow
     }
     private void HoverControls()
     {
-        var s=app.Settings;var timing=new StackPanel();AddSlider(timing,"Hover delay",s.HoverDelayMs,80,900,v=>s.HoverDelayMs=(int)v,"ms",10);AddSlider(timing,"Detail delay",s.HoverDetailDelayMs,200,1200,v=>s.HoverDetailDelayMs=(int)v,"ms",10);AddSlider(timing,"Swipe distance",s.SwipeDistance,24,100,v=>s.SwipeDistance=v,"px");page.Children.Add(Section("Hover & swipe",UI.Caption("Use the wheel to change mini-panel tabs. Hold Ctrl to scroll widget content or adjust timer fields.",11,UI.Muted),Check("Preview on hover",s.HoverPeek,v=>s.HoverPeek=v),Check("Two-stage reveal",s.TwoStageHover,v=>s.TwoStageHover=v),Advanced("Hover timing",timing)));
+        var s=app.Settings;
+        var second=PanelSlider("Detail delay","Until second stage",s.HoverDetailDelayMs,200,1200,v=>s.HoverDetailDelayMs=(int)v,"ms",10);
+        second.Visibility=ShowWhen(s.TwoStageHover);
+        var hoverDelay=PanelSlider("Hover delay","Reveal delay",s.HoverDelayMs,80,900,v=>s.HoverDelayMs=(int)v,"ms",10);
+        hoverDelay.IsEnabled=s.CompactLayout;
+        var timing=PanelRows(
+            LineToggle("Two-stage reveal","Two-stage reveal",s.TwoStageHover,v=>{s.TwoStageHover=v;second.Visibility=ShowWhen(v);}),
+            hoverDelay,second);
+        var delays=PanelDisclosure("Hover timing","Reveal and delays",timing,
+            ()=>Localization.Text(s.TwoStageHover?"Two stages":"One stage"));
+        delays.Visibility=ShowWhen(s.HoverPeek);
+        var hover=LineToggle("Preview on hover","Open on hover",s.HoverPeek,v=>{s.HoverPeek=v;delays.Visibility=ShowWhen(v);});
+        hover.IsEnabled=s.CompactLayout;
+        page.Children.Add(PanelCard("Hover & swipe","Mini panel",hover,delays));
     }
     private void HoverPageSettings()
     {
         var s=app.Settings;
-        var views=new StackPanel{Visibility=s.HoverFollowsWidgets?Visibility.Collapsed:Visibility.Visible};
-        views.Children.Add(WidgetOrder(s.HoverViews,"hover"));
-        page.Children.Add(Section("Hover pages",Check("Show all active widgets in hover",s.HoverFollowsWidgets,v=>{s.HoverFollowsWidgets=v;views.Visibility=v?Visibility.Collapsed:Visibility.Visible;}),UI.Caption("When enabled, widget switches also control their mini panels. Turn this off to choose mini panels separately.",11,UI.Muted),views));
+        var views=WidgetOrder(true);
+        views.Visibility=s.HoverFollowsWidgets?Visibility.Collapsed:Visibility.Visible;
+        var follow=LineToggle("Show all active widgets in hover","Use the expanded panel's widgets and order",s.HoverFollowsWidgets,value=>
+        {
+            s.HoverFollowsWidgets=value;
+            views.Visibility=value?Visibility.Collapsed:Visibility.Visible;
+        });
+        page.Children.Add(PanelCard("Hover pages","Mini panel",follow,views));
     }
 
     private void RenderSettingsPreview()
     {
-        if(preview==null)return;if(previewExamples!=null && previewExamples.Items.Contains(previewContent) && previewExamples.SelectedItem?.ToString()!=previewContent)previewExamples.SelectedItem=previewContent;var s=app.Settings;bool closed=previewMode=="Closed",hover=previewMode=="Hover";double width=closed?s.Width:hover?Math.Min(s.HoverWidth,s.PanelWidth):s.PanelWidth;double height=closed?s.Height:hover?s.HoverHeight:s.PanelMaxHeight;
+        if(preview==null)return;
+        if(previewExamples!=null && previewExamples.Items.Contains(previewContent) && previewExamples.SelectedItem?.ToString()!=previewContent)
+        {
+            updatingPreviewChoice=true;
+            try{previewExamples.SelectedItem=previewContent;}
+            finally{updatingPreviewChoice=false;}
+        }
+        var s=app.Settings;bool closed=previewMode=="Closed",hover=previewMode=="Hover";double width=closed?s.Width:hover?Math.Min(s.HoverWidth,s.PanelWidth):s.PanelWidth;double height=closed?s.Height:hover?s.HoverHeight:s.PanelMaxHeight;
         string timedKind=CompactDockPresentation.TimedKind(s,app.Session,DateTimeOffset.UtcNow);
         bool closedMusic=closed && previewContent=="Music";
         bool musicActive=s.Widgets.Any(w=>w.Id=="media" && w.Enabled) && app.Media.Available && app.Media.Playing && s.ClosedMediaContent!="None";
@@ -225,7 +260,50 @@ public sealed partial class SettingsWindow
         content.ClipToBounds=true;var layers=new Grid{ClipToBounds=true};previewMaterial=new Border();PreviewSurface(previewMaterial);layers.Children.Add(previewMaterial);if(ambientPreview.Parent is Panel previousAmbientHost)previousAmbientHost.Children.Remove(ambientPreview);layers.Children.Add(ambientPreview);layers.Children.Add(content);preview.Child=layers;previewDimensions.Text=detailExample?Localization.Text("Detail preview · your current appearance"):Localization.Format("{0:0} × {1:0} px · {2}",width,height,Localization.Text(s.UsesTopNotch?"Notch":"Pill"));foreach(var entry in previewModeButtons){if(entry.Key==previewMode)entry.Value.SetResourceReference(Control.BackgroundProperty,"Accent");else entry.Value.Background=Brushes.Transparent;entry.Value.SetResourceReference(Control.ForegroundProperty,entry.Key==previewMode?"AccentText":"SettingsQuiet");}
     }
     private void ExportCustomization()
-    {var dialog=new Microsoft.Win32.SaveFileDialog{Title=Localization.Text("Export SentoBar layout"),Filter=Localization.Text("SentoBar layout|*.json"),FileName="SentoBar-layout.json"};if(dialog.ShowDialog(this)!=true)return;try{File.WriteAllText(dialog.FileName,CustomizationProfile.Export(app.Settings));status.Text=Localization.Text("Layout exported");}catch(Exception ex){status.Text=Localization.Text("Could not export layout");app.Store.Log(ex);}}
+    {
+        var dialog=new Microsoft.Win32.SaveFileDialog{Title=Localization.Text("Export SentoBar layout"),
+            Filter=Localization.Text("SentoBar layout|*.json"),FileName="SentoBar-layout.json"};
+        if(dialog.ShowDialog(this)!=true)return;
+        FlushPendingSettings();
+        if(preferenceSaveError!=null)return;
+        try
+        {
+            File.WriteAllText(dialog.FileName,CustomizationProfile.Export(app.Settings,app.Store.DirectoryPath));
+            SetSaveFeedback("Layout exported",success:true);
+        }
+        catch(Exception ex)
+        {
+            SetSaveFeedback(Localization.Format("Could not export layout. {0}",ex.Message),error:true);
+            app.Store.Log(ex);
+        }
+    }
+
     private void ImportCustomization()
-    {var dialog=new Microsoft.Win32.OpenFileDialog{Title=Localization.Text("Import SentoBar layout"),Filter=Localization.Text("SentoBar layout|*.json")};if(dialog.ShowDialog(this)!=true)return;try{if(new FileInfo(dialog.FileName).Length>262144)throw new InvalidDataException(Localization.Text("Layout file is too large."));CustomizationProfile.Import(File.ReadAllText(dialog.FileName),app.Settings);Save();Navigate(current);status.Text=Localization.Text("Layout imported");}catch(Exception ex){status.Text=Localization.Format("Could not import layout. {0}",ex.Message);app.Store.Log(ex);}}
+    {
+        var dialog=new Microsoft.Win32.OpenFileDialog{Title=Localization.Text("Import SentoBar layout"),Filter=Localization.Text("SentoBar layout|*.json")};
+        if(dialog.ShowDialog(this)!=true)return;
+        ImportCustomizationFile(dialog.FileName);
+    }
+
+    internal void ImportCustomizationFile(string file)
+    {
+        FlushPendingSettings();
+        if(preferenceSaveError!=null)return;
+        try
+        {
+            if(new FileInfo(file).Length>CustomizationProfile.MaximumDocumentLength)
+                throw new InvalidDataException(Localization.Text("Layout file is too large."));
+            if(CustomizationProfile.Import(File.ReadAllText(file),app.Settings,app.Store.DirectoryPath,out var previous))
+                RememberPictureChange(previous);
+            Save();
+            CommitSettings();
+            Navigate(current);
+            if(preferenceSaveError==null)SetSaveFeedback("Layout imported",success:true);
+        }
+        catch(Exception ex)
+        {
+            SetSaveFeedback(Localization.Format("Could not import layout. {0}",ex.Message),error:true);
+            app.Store.Log(ex);
+        }
+    }
 }

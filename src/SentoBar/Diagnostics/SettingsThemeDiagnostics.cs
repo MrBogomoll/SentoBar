@@ -256,9 +256,9 @@ internal static class SettingsThemeDiagnostics
             var restored=app.Store.Load<Settings>("settings");
             check("Theme change saves to the isolated profile",restored.WindowTheme==app.Settings.WindowTheme);
             window.Width=1100;window.Height=780;window.OpenCategory("WindowAppearance");await Task.Delay(60);
-            var glass=Tree(window).OfType<Slider>().First(s=>UI.Identity(s)=="Transparency and blur");glass.Value=40;await Task.Delay(70);
-            check("Glass slider requests the real system blur",app.Settings.SettingsMaterial=="Native Acrylic" && app.Settings.WindowGlass==40);
-            if(window.MaterialResult.Native)check("Native glass retains a translucent tint",((LinearGradientBrush)window.FindResource("SettingsCanvas")).GradientStops.All(s=>s.Color.A<255));
+            check("The rounded settings window omits unsupported blur and compact controls",
+                !Tree(window).OfType<Control>().Any(control=>UI.Identity(control) is "Transparency and blur" or "Compact mode") &&
+                !window.MaterialResult.Native && outer.CornerRadius.TopLeft>0);
             var effects=Tree(window).OfType<CheckBox>().First(c=>UI.Identity(c)=="Interface effects");effects.IsChecked=false;effects.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));await Task.Delay(70);
             check("Disabling effects disables native blur",!window.MaterialResult.Native && ((LinearGradientBrush)window.FindResource("SettingsCanvas")).GradientStops.All(s=>s.Color.A==255));
             string originalFill=app.Settings.ControlFill;app.Settings.ControlFill="#FFFFFF";app.ChangeSettings();

@@ -91,7 +91,6 @@ internal sealed partial class LyricsService
         LyricChoice[] One(string body)
         {
             string lrc=ProviderDocument(body);
-            lrc=System.Text.RegularExpressions.Regex.Replace(lrc,@"<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>","",System.Text.RegularExpressions.RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
             return lrc.Length==0?Array.Empty<LyricChoice>():new[]{new LyricChoice(title,artist,source,duration,lrc)};
         }
         if(source is "BetterLyrics" or "BetterLyrics Potato")return One(await Get("https://lyrics-api.boidu.dev/"+(source=="BetterLyrics"?"getLyrics":"qq/getLyrics")+"?s="+E(title)+"&a="+E(artist)+"&d="+Math.Round(duration).ToString(CultureInfo.InvariantCulture)));
@@ -156,15 +155,16 @@ internal sealed partial class LyricsService
     internal static string ProviderDocument(string body)
     {
         if(body.Length>2*1024*1024)throw new InvalidDataException(Localization.Text("Lyrics response is too large."));
-        if(body.TrimStart().StartsWith("<",StringComparison.Ordinal) || body.TrimStart().StartsWith("[0",StringComparison.Ordinal))return TimedLyricsDocument.ToLrc(body);
+        string payload=body.TrimStart();
+        if(payload.StartsWith("<",StringComparison.Ordinal) || payload.Length>1 && payload[0]=='[' && char.IsAsciiDigit(payload[1]))return TimedLyricsDocument.ToLrc(payload);
         using var doc=JsonDocument.Parse(body);
         string Find(JsonElement node,int depth)
         {
             if(depth>10)return "";
-            if(node.ValueKind==JsonValueKind.String){string s=node.GetString()??"";if(s.Length>1024*1024)return "";if(s.TrimStart().StartsWith("<",StringComparison.Ordinal))return TimedLyricsDocument.ToLrc(s);return LyricTiming.Parse(s).Length>0?s:"";}
+            if(node.ValueKind==JsonValueKind.String){string s=node.GetString()??"";return s.Length<=1024*1024?TimedLyricsDocument.ToLrc(s):"";}
             if(node.ValueKind==JsonValueKind.Object)
             {
-                foreach(string key in new[]{"ttml","ttmlContent","syncedLyrics","lrc","elrc","lyrics","data","content","result"})if(node.TryGetProperty(key,out var value)){string found=Find(value,depth+1);if(found.Length>0)return found;}
+                foreach(string key in new[]{"ttml","ttmlContent","qrc","elrc","syncedLyrics","lrc","lyrics","data","content","result"})if(node.TryGetProperty(key,out var value)){string found=Find(value,depth+1);if(found.Length>0)return found;}
             }
             if(node.ValueKind==JsonValueKind.Array)
             {
@@ -172,7 +172,11 @@ internal sealed partial class LyricsService
                 foreach(var row in node.EnumerateArray().Take(5000))
                 {
                     string text=Text(row,"text");if(text.Length==0 && row.ValueKind==JsonValueKind.Object && row.TryGetProperty("text",out var words) && words.ValueKind==JsonValueKind.Array)text=string.Join(" ",words.EnumerateArray().Select(w=>Text(w,"text")));string time=Text(row,"time");if(time.Length==0)time=Text(row,"timestamp");if(time.Length==0)time=Text(row,"startTimeMs");
-                    if(text.Length>0 && double.TryParse(time,NumberStyles.Float,CultureInfo.InvariantCulture,out double ms) && double.IsFinite(ms) && ms>=0 && ms<=86400000){long cs=(long)Math.Round(ms/10);lines.Append('[').Append((cs/6000).ToString("00",CultureInfo.InvariantCulture)).Append(':').Append(((cs%6000)/100d).ToString("00.00",CultureInfo.InvariantCulture)).Append(']').AppendLine(text);}
+                    if(text.Length>0 && TimingMilliseconds(time) is double lineStart)
+                    {
+                        lines.Append('[').Append(TimedLyricsDocument.Stamp(lineStart/1000)).Append(']');
+                        AppendSyllables(lines,row,text);
+                    }
                     else {string found=Find(row,depth+1);if(found.Length>0)return found;}
                 }
                 return lines.ToString();
@@ -180,5 +184,28 @@ internal sealed partial class LyricsService
             return "";
         }
         return Find(doc.RootElement,0);
+    }
+
+    private static double? TimingMilliseconds(string value)=>
+        double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out var parsed) && double.IsFinite(parsed) && parsed>=0 && parsed<=86400000?parsed:null;
+
+    private static void AppendSyllables(StringBuilder lines,JsonElement row,string text)
+    {
+        int from=0;
+        if(row.TryGetProperty("syllabus",out var parts) && parts.ValueKind==JsonValueKind.Array)
+        {
+            foreach(var part in parts.EnumerateArray().Take(500))
+            {
+                string content=Text(part,"text").Trim();
+                if(content.Length==0 || TimingMilliseconds(Text(part,"time")) is not double start ||
+                    TimingMilliseconds(Text(part,"duration")) is not double duration || start+duration>86400000)continue;
+                int position=text.IndexOf(content,from,StringComparison.Ordinal);
+                if(position<0)continue;
+                lines.Append(text,from,position-from);
+                TimedLyricsDocument.AppendTimedPart(lines,start/1000,(start+duration)/1000,content);
+                from=position+content.Length;
+            }
+        }
+        lines.AppendLine(text[from..]);
     }
 }

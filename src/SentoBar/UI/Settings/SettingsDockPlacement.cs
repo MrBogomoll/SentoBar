@@ -3,15 +3,23 @@ using System.Windows.Controls;
 namespace SentoBar;
 public sealed partial class SettingsWindow
 {
-    private void DockPlacementSettings()
+    private FrameworkElement DockPlacementSettings()
     {
-        var s=app.Settings;var p=new StackPanel();
-        var floating=new StackPanel{Visibility=s.DockEdge=="Floating"?Visibility.Visible:Visibility.Collapsed};
-        AddSlider(floating,"Floating top offset",s.Top,0,3000,v=>s.Top=v,"px",1);
-        p.Children.Add(PremiumChoice("Dock side",s.DockEdge,new[]{"Top","Bottom","Left","Right","Floating"},v=>{s.DockEdge=v;floating.Visibility=v=="Floating"?Visibility.Visible:Visibility.Collapsed;}));p.Children.Add(floating);
-        AddSlider(p,"Vertical alignment",s.DockVertical,0,100,v=>s.DockVertical=v,"%",1);
-        AddSlider(p,"Side / bottom inset",s.DockInset,0,200,v=>s.DockInset=v,"px",1);
-        p.Children.Add(UI.Caption("Left and Right use vertical alignment. Top and Bottom use horizontal position below. Floating uses horizontal position and its top offset. The top notch stays attached to the screen edge. Panels stay upright; side and bottom docks use the available work area.",11,UI.Muted));
-        page.Children.Add(Section("Dock placement",p));
+        var s=app.Settings;
+        var horizontal=PanelSlider("Horizontal position","Position along edge",s.Horizontal,0,100,v=>s.Horizontal=v,"%",currentValue:()=>s.Horizontal);
+        var vertical=PanelSlider("Vertical alignment","Position along edge",s.DockVertical,0,100,v=>s.DockVertical=v,"%",currentValue:()=>s.DockVertical);
+        var inset=PanelSlider("Side / bottom inset","Edge inset",s.DockInset,0,200,v=>s.DockInset=v,"px",currentValue:()=>s.DockInset);
+        var floating=PanelSlider("Floating top offset","Top offset",s.Top,0,3000,v=>s.Top=v,"px",currentValue:()=>s.Top);
+        void UpdateEdge()
+        {
+            bool side=s.DockEdge is "Left" or "Right";
+            horizontal.Visibility=ShowWhen(!side);vertical.Visibility=ShowWhen(side);
+            inset.Visibility=ShowWhen(side || s.DockEdge=="Bottom");
+            floating.Visibility=ShowWhen(s.DockEdge=="Floating" || s.DockEdge=="Top" && s.Preset!="Mac");
+        }
+        string[] edges={"Top","Bottom","Left","Right","Floating"};
+        var edge=LineChoice("Dock side","Screen edge",s.DockEdge,edges,edges,v=>{s.DockEdge=v;UpdateEdge();});
+        UpdateEdge();
+        return PanelRows(edge,PanelDisclosure("Dock placement","Alignment and offsets",PanelRows(horizontal,vertical,inset,floating)),DockEditingSettings());
     }
 }

@@ -68,7 +68,8 @@ internal sealed partial class AssistantView : UserControl,IDisposable
         transcript=new ScrollViewer{Content=messages,MinHeight=90,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new(0,2,0,10)};UI.LocalizedName(transcript,"AI conversation");Row(transcript,2);
         welcomePanel.Children.Add(welcomeTitle);welcomeDescription.Margin=new(0,7,0,14);welcomePanel.Children.Add(welcomeDescription);
         var welcomeActions=new WrapPanel();welcomeActions.Children.Add(Pill(Localization.Text("AI setup"),app.ShowAssistantProviders));welcomeActions.Children.Add(Pill(Localization.Text("Voice mode"),app.OpenVoice));welcomePanel.Children.Add(welcomeActions);
-        input.AcceptsReturn=true;input.TextWrapping=TextWrapping.Wrap;input.MinHeight=36;input.Margin=new(0);input.Padding=new(1,7,1,7);input.FontSize=13;input.VerticalContentAlignment=VerticalAlignment.Top;input.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;input.ToolTip=Localization.Text("Enter to send · Shift+Enter for a new line · Escape to stop");
+        input.AcceptsReturn=true;input.TextWrapping=TextWrapping.Wrap;input.MinHeight=36;input.Margin=new(0);input.FontSize=13;input.VerticalContentAlignment=VerticalAlignment.Top;input.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;input.ToolTip=Localization.Text("Enter to send · Shift+Enter for a new line · Escape to stop");
+        input.Tag=Localization.Text("Message Sento…");
         input.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)){e.Handled=true;_=Send();}};
         ConfigureClipboard();
         AllowDrop=true;PreviewDragOver+=(_,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=ai.Busy || ai.ImportingFiles?DragDropEffects.None:DragDropEffects.Copy;e.Handled=true;}};
@@ -81,8 +82,7 @@ internal sealed partial class AssistantView : UserControl,IDisposable
             e.Handled=true;if(!e.IsRepeat && dictate.IsEnabled)_=ToggleDictation();
         };
         send.VerticalAlignment=VerticalAlignment.Center;input.BorderThickness=new(0);input.Background=Brushes.Transparent;input.FocusVisualStyle=null;
-        var editorHost=new Grid();editorHost.Children.Add(input);var hint=UI.Caption("Message Sento…",13,UI.Muted);hint.Margin=new(1,7,0,0);hint.VerticalAlignment=VerticalAlignment.Top;hint.IsHitTestVisible=false;editorHost.Children.Add(hint);input.TextChanged+=(_,_)=>hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
-        var composer=new Grid{Background=Brushes.Transparent};for(int i=0;i<3;i++)composer.RowDefinitions.Add(new(){Height=GridLength.Auto});Grid.SetRow(editorHost,1);composer.Children.Add(editorHost);
+        var composer=new Grid{Background=Brushes.Transparent};for(int i=0;i<3;i++)composer.RowDefinitions.Add(new(){Height=GridLength.Auto});Grid.SetRow(input,1);composer.Children.Add(input);
         var attachments=new ScrollViewer{Content=draftFiles,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=106};composer.Children.Add(attachments);
         var bar=new DockPanel{Margin=new(0,3,0,0)};
         DockPanel.SetDock(send,Dock.Right);bar.Children.Add(send);DockPanel.SetDock(dictate,Dock.Right);bar.Children.Add(dictate);
@@ -185,7 +185,7 @@ internal sealed partial class AssistantView : UserControl,IDisposable
         try
         {
             string? text=await ai.StartDictation();
-            if(!disposed && IsVisible && generation==ai.Conversation.Epoch && !string.IsNullOrWhiteSpace(text))InsertDictation(text);
+            if(!disposed && IsVisible && ai.Options.VoiceInputEnabled && generation==ai.Conversation.Epoch && !string.IsNullOrWhiteSpace(text))InsertDictation(text);
         }
         finally{dictatingHere=false;}
     }
@@ -212,7 +212,8 @@ internal sealed partial class AssistantView : UserControl,IDisposable
         bool active=ai.DictationPhase!=AssistantDictationPhase.Idle;
         attach.IsEnabled=ai.Options.Enabled && !ai.Busy && !ai.ImportingFiles && !active && !ai.VoiceActive;
         send.IsEnabled=!active && ai.Options.Enabled && !ai.Busy && !ai.ImportingFiles && (!string.IsNullOrWhiteSpace(input.Text) || ai.DraftFiles.Count>0);
-        dictate.IsEnabled=active || ai.Options.Enabled && !ai.Busy && !ai.ImportingFiles && !ai.VoiceActive && !ai.SpeechCheckBusy && !ai.Speech.Busy;
+        dictate.Visibility=ai.Options.VoiceInputEnabled?Visibility.Visible:Visibility.Collapsed;
+        dictate.IsEnabled=ai.Options.VoiceInputEnabled && (active || ai.Options.Enabled && !ai.Busy && !ai.ImportingFiles && !ai.VoiceActive && !ai.SpeechCheckBusy && !ai.Speech.Busy);
         string icon=ai.DictationPhase switch{AssistantDictationPhase.Recording=>"stop-filled",AssistantDictationPhase.Transcribing=>"x",_=>"mic"};
         string label=ai.DictationPhase switch{AssistantDictationPhase.Recording=>"Finish dictation",AssistantDictationPhase.Transcribing=>"Cancel dictation",_=>ai.DictationAvailable?"Dictate":"Set up dictation"};
         if(dictationIcon!=icon){dictationIcon=icon;dictate.Content=Icons.Create(icon,18,Brushes.White);}
@@ -220,7 +221,7 @@ internal sealed partial class AssistantView : UserControl,IDisposable
         UI.LocalizedName(dictate,label);
         dictate.ToolTip=Localization.Text(label)+" · Ctrl+Shift+D";
         Accessibility.Announce(dictationFeedback,ai.DictationStatus);
-        dictationFeedback.Visibility=string.IsNullOrEmpty(ai.DictationStatus)?Visibility.Collapsed:Visibility.Visible;
+        dictationFeedback.Visibility=!ai.Options.VoiceInputEnabled || string.IsNullOrEmpty(ai.DictationStatus)?Visibility.Collapsed:Visibility.Visible;
     }
     private async System.Threading.Tasks.Task ToggleScreen()
     {
@@ -301,7 +302,8 @@ internal sealed partial class AssistantView : UserControl,IDisposable
                         body.Children.Add(attachment);
                     }
                 }
-                var menu=new ContextMenu();var copy=new MenuItem{Header=Localization.Text("Copy message")};copy.Click+=(_,_)=>{try{Clipboard.SetText(message.DisplayText);}catch{}};menu.Items.Add(copy);body.ContextMenu=menu;
+                if(message.MissingArchivedImage)body.Children.Add(UI.Caption("An image was not saved in chat history.",11,UI.Muted));
+                var menu=new ContextMenu();var copy=new MenuItem{Header=Localization.Text("Copy message")};UI.LocalizedName(copy,"Copy message");copy.Click+=(_,_)=>{try{Clipboard.SetText(message.DisplayText);}catch{}};menu.Items.Add(copy);body.ContextMenu=menu;
                 var row=new Border{Child=body,Background=Brushes.Transparent,Margin=outgoing?new Thickness(42,3,0,5):new Thickness(0,3,12,5)};
                 if(outgoing)
                 {

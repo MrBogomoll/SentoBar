@@ -83,6 +83,16 @@ internal static class AssistantSpeechRemovalTests
             finally{resume.TrySetResult();}
             Assert(removal.GetAwaiter().GetResult() && !speech.Busy && !File.Exists(speech.AsrPath(model)));
         });
+        Fixture("the dedicated wake copy is managed independently from shared weights",(speech,root)=>
+        {
+            var small=SpeechCatalog.AsrById("small-q5_1");
+            string shared=speech.AsrPath(small),wake=Path.Combine(root,"wake",Path.GetFileName(shared));
+            Put(shared);Put(wake);Put(wake+".partial");
+            Assert(speech.HasManagedWakeModel && speech.ManagedWakeModelBytes()==14);
+            bool released=false;
+            Assert(speech.UninstallWakeModel(()=>{released=true;return Task.CompletedTask;}).GetAwaiter().GetResult());
+            Assert(released && !speech.HasManagedWakeModel && File.Exists(shared));
+        });
         Fixture("a failed release leaves model files intact and reports failure",(speech,root)=>
         {
             var model=SpeechCatalog.Asr[0];Put(speech.AsrPath(model));

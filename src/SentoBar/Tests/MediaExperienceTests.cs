@@ -45,9 +45,9 @@ internal static class MediaExperienceTests
         test("Provider TTML converts real timestamps without invented word timing or external entities",()=>
         {
             var lrc=TimedLyricsDocument.ToLrc("<tt xmlns='http://www.w3.org/ns/ttml'><body><p begin='00:01.25' end='3s'>Original <span>fixture</span></p><p begin='00:05.0'>Second</p></body></tt>");
-            var lines=LyricTiming.Parse(lrc);Assert(lines.Length==3 && lines[0].At==1.25 && lines[0].Text=="Original fixture" && lines[1].Text=="" && lines[2].At==5);
+            var lines=LyricTiming.Parse(lrc);Assert(lines.Length==3 && lines[0].At==1.25 && lines[0].Text=="Original fixture" && lines[0].Parts==null && lines[1].Text=="" && lines[2].At==5);
             Assert(LyricTiming.Parse(TimedLyricsDocument.ToLrc("<tt><p begin='1500ms'>Fixture</p><p begin='59.999s'>Boundary</p></tt>"))[0].At==1.5);
-            Assert(LyricTiming.Parse(TimedLyricsDocument.ToLrc("<tt><p begin='59.999s'>Boundary</p></tt>"))[0].At==60);
+            Assert(LyricTiming.Parse(TimedLyricsDocument.ToLrc("<tt><p begin='59.999s'>Boundary</p></tt>"))[0].At==59.999);
             Assert(LyricTiming.Parse(TimedLyricsDocument.ToLrc("<tt><p begin='1s'><span>First</span> <span>second</span></p></tt>"))[0].Text=="First second");
             bool rejected=false;try{TimedLyricsDocument.ToLrc("<!DOCTYPE tt [<!ENTITY secret SYSTEM 'file:///secret'>]><tt><p begin='1s'>&secret;</p></tt>");}catch(System.Xml.XmlException){rejected=true;}Assert(rejected);
         });

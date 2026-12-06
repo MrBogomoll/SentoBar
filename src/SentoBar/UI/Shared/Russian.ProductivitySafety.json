@@ -1,0 +1,14 @@
+{
+  "Some changes may be lost when you close the app.": "После закрытия приложения некоторые изменения могут потеряться.",
+  "Delete all SentoBar clipboard history, including pinned items?": "Удалить всю историю буфера обмена SentoBar, включая закреплённые записи?",
+  "Could not finish clearing the clipboard history. Check the local storage and try again.": "Не удалось полностью очистить историю буфера обмена. Проверьте папку данных приложения и попробуйте ещё раз.",
+  "Turning recording off keeps existing history.": "Отключение записи сохраняет историю.",
+  "Captures new clipboard items on this PC. Turning recording off keeps existing history.": "Сохраняет новые записи буфера обмена на этом компьютере. Отключение записи сохраняет историю.",
+  "Example items · turning recording off keeps history": "Примеры записей · при отключении записи история сохраняется",
+  "Recording is off. You can enable it in clipboard settings.": "Запись выключена. Её можно включить в настройках буфера обмена.",
+  "Turn off recording": "Выключить запись",
+  "Enable clipboard recording": "Включить запись",
+  "Clipboard recording is off.": "Запись буфера обмена выключена.",
+  "Edit event": "Изменить событие",
+  "This event is no longer available.": "Это событие больше недоступно."
+}

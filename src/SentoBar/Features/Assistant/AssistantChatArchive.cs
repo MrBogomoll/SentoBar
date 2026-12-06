@@ -86,17 +86,19 @@ internal sealed class AssistantChatArchive
             if(message is null || message.Role is not ("user" or "assistant") || message.UiNoticePrefix!=null ||
                 message.Text==null || message.Text.StartsWith("Updated shared screen after the reviewed action.",StringComparison.Ordinal))continue;
             var images=message.Attachments?.Where(LocalImage).Take(AssistantAttachments.MaximumFiles)
-                .Select(file=>new AssistantAttachment(file.Name,file.Mime,file.Source,Note:file.Note)).ToArray();
-            if(string.IsNullOrWhiteSpace(message.Text) && images is not {Length:>0})continue;
-            safe.Add(new(message.Role,message.Text,Attachments:images is {Length:>0}?images:null));
+                .Select(file=>new AssistantAttachment(file.Name,file.Mime,file.Source,
+                    Note:string.IsNullOrEmpty(file.Origin) && string.IsNullOrEmpty(file.ProviderId)?file.Note:"")).ToArray();
+            bool missingImage=message.MissingArchivedImage ||
+                (message.Attachments?.Count(file=>file?.IsImage==true)??0)>(images?.Length??0);
+            if(string.IsNullOrWhiteSpace(message.Text) && images is not {Length:>0} && !missingImage)continue;
+            safe.Add(new(message.Role,message.Text,Attachments:images is {Length:>0}?images:null){MissingArchivedImage=missingImage});
         }
         return safe.ToArray();
     }
 
     private static bool LocalImage(AssistantAttachment file)
         =>file!=null && !string.IsNullOrEmpty(file.Name) && file.Name.Length<=512 && file.Source!=null &&
-            file.Source.Length<=MaximumImageCharacters && string.IsNullOrEmpty(file.Origin) &&
-            string.IsNullOrEmpty(file.ProviderId) && (file.Mime is "image/jpeg" or "image/png") &&
+            file.Source.Length<=MaximumImageCharacters && (file.Mime is "image/jpeg" or "image/png") &&
             file.Source.StartsWith("data:"+file.Mime+";base64,",StringComparison.Ordinal);
 
     private static string Title(AssistantMessage[] messages)

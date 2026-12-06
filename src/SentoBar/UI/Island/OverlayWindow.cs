@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Documents;
@@ -107,7 +108,7 @@ public sealed partial class OverlayWindow : Window
         if(DiagnosticRun || displayRecoveryDisposed || displayRefreshQueued)return;displayRefreshQueued=true;
         Dispatcher.BeginInvoke(()=>{displayRefreshQueued=false;if(DiagnosticRun || displayRecoveryDisposed || app.Dispatcher.HasShutdownStarted)return;RefreshRuntimeDisplay();app.RuntimeDisplayChanged();});
     });
-    internal void RefreshRuntimeDisplay(){if(DiagnosticRun || displayRecoveryDisposed)return;ApplySettings();ReflowDisplay();ConfigureDisplayFollow();CheckEnvironment();}
+    internal void RefreshRuntimeDisplay(){if(DiagnosticRun || displayRecoveryDisposed)return;Native.RefreshDisplays();ApplySettings();ReflowDisplay();ConfigureDisplayFollow();CheckEnvironment();}
     private double PanelFramePadding=>app.Settings.CompactLayout && !assistantOpen && !commandOpen?44:26;
     private bool VoiceRoomOpen=>app.Settings.CompactLayout && !assistantOpen && !commandOpen && activePage=="voice";
     private bool FitExpandedContent=>!assistantOpen && !commandOpen &&
@@ -133,6 +134,24 @@ public sealed partial class OverlayWindow : Window
         }));
     }
 
+    private double RemainingPanelHeight(FrameworkElement viewport,double panelHeight)
+    {
+        double remaining=(panelHeight-PanelFramePadding)/app.Settings.PanelScale;
+        var constraint=new Size(bodyWidth,double.PositiveInfinity);
+        // Reserve room for the title and controls above or below the scrollable area.
+        for(FrameworkElement child=viewport;child!=body && child.Parent is Panel parent;child=parent)
+        {
+            if(parent is not StackPanel {Orientation:Orientation.Vertical})continue;
+            foreach(FrameworkElement sibling in parent.Children)
+            {
+                if(sibling==child || sibling.Visibility==Visibility.Collapsed)continue;
+                sibling.Measure(constraint);
+                remaining-=sibling.DesiredSize.Height;
+            }
+        }
+        return remaining-2;
+    }
+
     private void Dimensions(bool contentChanged=false)
     {
         UpdateAmbientMotion();
@@ -144,6 +163,13 @@ public sealed partial class OverlayWindow : Window
         body.Width=bodyWidth;
         ArrangeMediaLyrics();SizeClipboardViewport();SizeWeatherViewport();
         SizeTaskViewport(Math.Min(app.Settings.PanelMaxHeight,available));
+        if(activePage=="translator" && !assistantOpen && !commandOpen)
+        {
+            compactPages.TryGetValue(activePage,out var pageView);
+            var translator=app.Settings.CompactLayout ? pageView as TranslatorView : body.Children.OfType<TranslatorView>().FirstOrDefault();
+            if(translator?.BrowserViewport is {} web)
+                web.Height=Math.Clamp(RemainingPanelHeight(web,Math.Min(available,app.Settings.PanelMaxHeight)),100,720);
+        }
         if(activePage=="status")sizeMonitorViewport?.Invoke();
         // Keep room for the expanding lyric column; shrinking the contour does not
         // resize its layered host in the middle of the return animation.
@@ -252,6 +278,7 @@ public sealed partial class OverlayWindow : Window
                     var audioOutput=UI.Button("",OpenAudioMenu);audioOutput.Content=volumeText;audioOutput.MinHeight=28;audioOutput.Padding=new(5);UI.Named(audioOutput,Localization.Text("Audio devices and microphone"));var audioRow=new DockPanel();DockPanel.SetDock(mute,Dock.Left);audioRow.Children.Add(mute);DockPanel.SetDock(audioOutput,Dock.Right);audioRow.Children.Add(audioOutput);audioRow.Children.Add(volume);card=UI.Card(Localization.Text("Volume"),audioRow);break;
                 case "voice":card=UI.Card(Localization.Text("Voice companion"),new AssistantVoiceView(app));break;
                 case "stopwatch":card=UI.Card(Localization.Text("Stopwatch"),new StopwatchView(app));break;
+                case "translator":card=UI.Card(Localization.Text("Translator"),UI.CaptionButton("Open translator",()=>OpenHoverPanel("translator",openClassicWidget:true)));break;
                 case "timer":small=true;card=UI.Card(Localization.Text("Timer"),new CountdownView(app,false,false));break;
                 case "focus":small=true;card=UI.Card(Localization.Text("Focus"),new CountdownView(app,true,false));break;
                 case "clock":small=true;date.Margin=new(0,6,0,2);card=UI.Card(Localization.Text("Local time"),clock,date);break;
@@ -268,6 +295,7 @@ public sealed partial class OverlayWindow : Window
                 label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
                 content.Children.Insert(0,WithExpandedDetachButton(label,widget.Id));
             }
+            AutomationProperties.SetAutomationId(card,"Widget "+widget.Id);
             card.Width=small?half:full;card.Margin=new(0,0,small?10:0,10);
             if(small)card.MinHeight=widget.Id is "timer" or "focus"?184:120;
             widgets.Children.Add(card);bodyReflow.Add(()=>{card.Width=small?(bodyWidth-10)/2:bodyWidth;widgets.Width=bodyWidth+10;});
@@ -426,5 +454,5 @@ public sealed partial class OverlayWindow : Window
             RefreshMediaControls((change&(RuntimeChange.Media|RuntimeChange.Settings))!=0);UpdateTimeline();
         }finally{updating=false;}
     }
-    public void Cleanup(){StopEnvironmentWatch();app.SettingsChanged-=ConfigureEnvironmentWatch;StopClosedLyrics();displayRecoveryDisposed=true;StopFollowSlide();app.SettingsChanged-=InvalidateHoverDeck;CleanupAssistantIsland();pointerCheck.Stop();app.SettingsChanged-=ConfigureDisplayFollow;app.SettingsChanged-=RefreshDockHandles;shelfThumbnails.Clear();CleanupInteractionFeatures();StopFeedback();StopSystemMonitor();FlushNotes();app.Productivity.Changed-=ProductivityChanged;app.Calendar.Changed-=CalendarChanged;app.Awake.Changed-=AwakeChanged;activityDismiss.Stop();if(hotkeyRegistered)UnregisterHotKey(hwnd,HotkeyId);if(visibilityHotkeyRegistered)UnregisterHotKey(hwnd,VisibilityHotkeyId);if(tuckHotkeyRegistered)UnregisterHotKey(hwnd,TuckHotkeyId);hotkeyRegistered=visibilityHotkeyRegistered=tuckHotkeyRegistered=false;StopHoverTimers();liveTick.Stop();StopLiveRendering();tuckMotion.Dispose();motion.Dispose();outside?.Dispose();app.SettingsChanged-=ApplySettings;app.Updated-=Update;Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=DisplayChanged;}
+    public void Cleanup(){translatorView?.Dispose();StopEnvironmentWatch();app.SettingsChanged-=ConfigureEnvironmentWatch;StopClosedLyrics();displayRecoveryDisposed=true;selectedMonitorRetry.Stop();StopFollowSlide();app.SettingsChanged-=InvalidateHoverDeck;CleanupAssistantIsland();pointerCheck.Stop();app.SettingsChanged-=ConfigureDisplayFollow;app.SettingsChanged-=RefreshDockHandles;shelfThumbnails.Clear();CleanupInteractionFeatures();StopFeedback();StopSystemMonitor();FlushNotes();app.Productivity.Changed-=ProductivityChanged;app.Calendar.Changed-=CalendarChanged;app.Awake.Changed-=AwakeChanged;activityDismiss.Stop();if(hotkeyRegistered)UnregisterHotKey(hwnd,HotkeyId);if(visibilityHotkeyRegistered)UnregisterHotKey(hwnd,VisibilityHotkeyId);if(tuckHotkeyRegistered)UnregisterHotKey(hwnd,TuckHotkeyId);hotkeyRegistered=visibilityHotkeyRegistered=tuckHotkeyRegistered=false;StopHoverTimers();liveTick.Stop();StopLiveRendering();tuckMotion.Dispose();motion.Dispose();outside?.Dispose();app.SettingsChanged-=ApplySettings;app.Updated-=Update;Microsoft.Win32.SystemEvents.DisplaySettingsChanged-=DisplayChanged;}
 }

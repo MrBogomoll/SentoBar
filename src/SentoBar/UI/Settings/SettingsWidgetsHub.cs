@@ -1,5 +1,3 @@
-using System.Linq;
-using System.Windows;
 using System.Windows.Controls;
 namespace SentoBar;
 public sealed partial class SettingsWindow
@@ -12,16 +10,42 @@ public sealed partial class SettingsWindow
     }
     private void WidgetsSettings()
     {
-        var tiles=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Margin=new(-5,0,-5,0)};
-        foreach(var item in SettingsCategories.Where(c=>c.Group=="Features" && c.Id!="Widgets"))
-        {
-            var category=item;
-            var body=new StackPanel();var title=UI.Caption(category.Title,15);title.FontWeight=FontWeights.SemiBold;body.Children.Add(title);
-            var description=UI.Caption(category.Description,12,UI.Muted);description.Margin=new(0,6,0,0);body.Children.Add(description);
-            var button=UI.CaptionButton(category.Title,()=>Navigate(category.Id));button.Content=body;button.Padding=new(20,18,20,18);button.Margin=new(5,0,5,10);button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-            button.SetResourceReference(Control.BackgroundProperty,"SettingsCard");button.SetResourceReference(Control.BorderBrushProperty,"SettingsLineSoft");button.BorderThickness=new(1);button.Tag=new CornerRadius(18);tiles.Children.Add(button);
-        }
-        tiles.SizeChanged+=(_,_)=>tiles.Columns=tiles.ActualWidth<550?1:tiles.ActualWidth>1050?3:2;
-        page.Children.Add(tiles);
+        var settings=app.Settings;
+        page.Children.Add(PanelCard("Enabled widgets & order","Panel widget order",WidgetOrder(false)));
+        HoverPageSettings();
+        page.Children.Add(PanelCard("Detachable previews","Separate widget windows",
+            LineToggle("Show Detach button","Show Detach button",settings.DetachablePreviews,value=>settings.DetachablePreviews=value)));
+        FeatureResourceSettings();
+    }
+
+    private void ShelfSettings()
+    {
+        page.Children.Add(PanelCard("File shelf","Drag to Island",LineToggle("Reveal shelf when dragging files","Reveal shelf when dragging files",
+            app.Settings.DropReveal,value=>app.Settings.DropReveal=value)));
+    }
+
+    private void ClipboardCaptureSettings()
+    {
+        page.Children.Add(PanelCard("Clipboard history","Clipboard history",
+            LineToggle("Save text & image history locally","Save text & image history locally",
+                app.Settings.ClipboardHistory,value=>app.Settings.ClipboardHistory=value),
+            UI.Caption("Turning recording off keeps existing history.",12,UI.Muted),
+            UI.CaptionButton("Clear history",()=>app.ConfirmClearClipboardHistory(this))));
+    }
+
+    private static (string Page,string Section)? WidgetDestination(string id)=>id switch
+    {
+        "media"=>("Audio",""), "volume"=>("Audio","Volume mixer"),
+        "timer"=>("Timers","Timer"), "focus"=>("Timers","Focus sessions"), "stopwatch"=>("Timers","Stopwatch"),
+        "system"=>("System","Monitor details"), "clock"=>("System","Clock"), "voice"=>("AI",""),
+        "files"=>("Shelf",""), "shortcuts"=>("Launch",""), "clips"=>("Clipboard",""),
+        "weather"=>("Weather",""), "notes"=>("Notes",""), "tasks"=>("Tasks",""), "translator"=>("Translator",""),
+        _=>null
+    };
+
+    private void OpenWidgetPreferences((string Page,string Section) destination)
+    {
+        if(destination.Section.Length==0)Navigate(destination.Page);
+        else OpenSettingsSearchResult(new("",destination.Page,destination.Section,"",""));
     }
 }

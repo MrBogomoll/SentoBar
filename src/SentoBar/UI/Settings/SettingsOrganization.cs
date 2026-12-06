@@ -21,11 +21,11 @@ public sealed partial class SettingsWindow
         }
         foreach(var section in sections)
         {
-            if(section.Child is not StackPanel content || content.Children.Count==0)continue;
+            if(section.Uid=="CompactSettingsCard" || section.Child is not StackPanel content || content.Children.Count==0)continue;
             var title=(FrameworkElement)content.Children[0];content.Children.RemoveAt(0);
             var head=new DockPanel{Margin=new(0,0,0,12)};
             title.Margin=new(0);head.Children.Add(title);content.Children.Insert(0,head);
-            AddSectionHint(content,(string)section.Tag);
+            if(SectionHints.TryGetValue((string)section.Tag,out var hint))AutomationProperties.SetHelpText(section,Localization.Text(hint));
             CompactSettingRows(section);
         }
         // Every settings section remains directly visible; the sidebar supplies navigation.

@@ -40,15 +40,22 @@ internal sealed partial class AssistantProviderSettings
         UI.LocalizedName(tabs,"AI settings categories");page.Children.Add(tabs);
         var overview=setupPages["Overview"];
         overview.Children.Add(setupTitle);setupDescription.Margin=new(0,6,0,16);overview.Children.Add(setupDescription);
-        void Choice(string title,string description,string action,Action open)
+        void Choice(string title,string description,Button action)
         {
-            var group=new StackPanel{Margin=new(0,0,0,24)};group.Children.Add(UI.Heading(title,17));var detail=UI.Text(description,13,UI.Muted);detail.Margin=new(0,7,0,12);group.Children.Add(detail);group.Children.Add(AssistantWindow.Pill(action,open));overview.Children.Add(group);
+            var group=new StackPanel();
+            group.Children.Add(UI.Heading(title,17));
+            var detail=UI.Caption(description,13,UI.Muted);
+            detail.Margin=new(0,7,0,12);
+            group.Children.Add(detail);
+            action.HorizontalAlignment=HorizontalAlignment.Left;
+            group.Children.Add(action);
+            overview.Children.Add(SpeechCard(group,16,new(0,0,0,10)));
         }
-        Choice(Localization.Text("Chat with Sento"),Localization.Text("Ask questions, paste images and work with your files."),Localization.Text("Set up chat"),()=>SelectSetupSection("Chat"));
-        Choice(Localization.Text("Talk hands-free"),Localization.Text("Choose a voice, check your microphone and set a wake word."),Localization.Text("Set up voice"),OpenVoiceSetup);
-        Choice(Localization.Text("Use your Hermes agent"),Localization.Text("Bring your agent's memory and tools into Sento."),Localization.Text("Connect Hermes"),OpenHermesSetup);
+        nextSetup=AssistantWindow.Pill("Continue setup",NextSetup,true);
+        Choice(Localization.Text("Chat with Sento"),"Ask questions, paste images and work with your files.",nextSetup);
+        Choice(Localization.Text("Talk hands-free"),"Choose a voice, check your microphone and set a wake word.",AssistantWindow.Pill("Set up voice",OpenVoiceSetup));
+        Choice(Localization.Text("Use your Hermes agent"),"Bring your agent's memory and tools into Sento.",AssistantWindow.Pill("Connect Hermes",OpenHermesSetup));
         setupMap=UI.Text("",12,UI.Muted);var saved=new Expander{Header=Localization.Text("Your current setup"),Content=setupMap,IsExpanded=false,Margin=new(0,0,0,20)};overview.Children.Add(saved);
-        nextSetup=AssistantWindow.Pill("Continue setup",NextSetup,true);nextSetup.HorizontalAlignment=HorizontalAlignment.Left;overview.Children.Add(nextSetup);
         foreach(var body in setupPages.Values)page.Children.Add(body);
         Loaded+=(_,_)=>{if(!setupSubscribed){setupSubscribed=true;ai.Changed+=QueueSetupRefresh;ai.Speech.Changed+=QueueSetupRefresh;}RefreshSetupOverview();};
         Unloaded+=(_,_)=>{setupSubscribed=false;ai.Changed-=QueueSetupRefresh;ai.Speech.Changed-=QueueSetupRefresh;};

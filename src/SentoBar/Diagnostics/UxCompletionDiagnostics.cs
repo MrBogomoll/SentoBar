@@ -16,6 +16,9 @@ internal static class UxCompletionDiagnostics
     private const BindingFlags Hidden=BindingFlags.NonPublic|BindingFlags.Instance;
     internal static async Task Run(App app,OverlayWindow island,string directory,Action<string,bool> check)
     {
+        // The fixture below also checks the English wording of provider status messages.
+        app.Settings.UiLanguage="en";
+        Localization.Configure(app.Settings);
         island.Hide();var ai=app.Assistant;ai.Options.Enabled=true;
         var first=new AssistantProvider{Name="Fixture first",Model="fixture",BaseUrl="https://fixture.invalid/v1/"};var second=new AssistantProvider{Name="Fixture second",Model="fixture",BaseUrl="https://fixture.invalid/v1/"};
         ai.Options.Providers.Add(first);ai.Options.Providers.Add(second);ai.Options.SelectedProvider=first.Id;app.Store.Save("assistant",ai.Options);
@@ -27,14 +30,47 @@ internal static class UxCompletionDiagnostics
         {
             window.Show();
             Diagnostics.NavigateSettings(window,"Widgets");await Settle();
-            var cards=Field<StackPanel>(window,"page").Children.OfType<UniformGrid>().Single();
-            var widgetCards=cards.Children.OfType<Button>().ToArray();
-            check("Widget overview contains only cards that lead to other pages",
-                widgetCards.Length>0 && widgetCards.All(b=>UI.Identity(b)!="Widgets"));
-            widgetCards.Single(b=>UI.Identity(b)=="Widget selection")
-                .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            var widgetList=Field<StackPanel>(window,"page").Children.OfType<Border>()
+                .Single(b=>b.Tag as string=="Enabled widgets & order");
+            var rows=Diagnostics.Descendants(widgetList).OfType<DockPanel>()
+                .Where(row=>row.Children.OfType<CheckBox>().Any()).ToArray();
+            check("Widget overview shows one row per widget with a drag handle and switch",
+                rows.Length==app.Settings.Widgets.Count &&
+                rows.All(row=>row.Children.OfType<Button>().Any(b=>b.Cursor==System.Windows.Input.Cursors.SizeNS)));
+            var before=app.Settings.Widgets.Select(widget=>(widget.Id,widget.Enabled)).ToArray();
+            var shelfLink=Diagnostics.Descendants(widgetList).OfType<Button>().Single(b=>
+                UI.Identity(b)==Localization.Format("Settings for {0}",Localization.Text("File shelf")));
+            shelfLink.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             await Settle();
-            check("Widget selection card opens its settings",Diagnostics.CurrentSettingsCategory(window)=="Content");
+            check("A widget name opens its own preferences without toggling or reordering",
+                Diagnostics.CurrentSettingsCategory(window)=="Shelf" &&
+                Diagnostics.Descendants(window).OfType<CheckBox>().Any(b=>UI.Identity(b)=="Reveal shelf when dragging files") &&
+                before.SequenceEqual(app.Settings.Widgets.Select(widget=>(widget.Id,widget.Enabled))));
+            Diagnostics.NavigateSettings(window,"Notifications");await Settle();
+            var form=Field<StackPanel>(window,"page");
+            T Find<T>(string id) where T:FrameworkElement=>Diagnostics.LogicalDescendants(form).OfType<T>().Single(e=>UI.Identity(e)==id);
+            check("Notification options are collapsed by default",!Find<Expander>("Notification appearance").IsExpanded && !Find<Expander>("Downloads").IsExpanded);
+            foreach(var disclosure in Diagnostics.LogicalDescendants(form).OfType<Expander>().ToArray())
+                disclosure.IsExpanded=true;
+            window.UpdateLayout();
+            check("Each notification action appears exactly once",new[]{"Send test notification","Open notification center","Preview notch notification"}.All(id=>
+                Diagnostics.Descendants(form).OfType<Button>().Count(b=>b.IsVisible && UI.Identity(b)==id)==1));
+            var quiet=Find<CheckBox>("Scheduled quiet hours");
+            bool originalQuiet=app.Settings.QuietHours;
+            foreach(bool on in new[]{false,true})
+            {
+                quiet.IsChecked=on;
+                quiet.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                window.UpdateLayout();
+                check("Quiet schedule and its sound override follow the switch "+on,
+                    Find<ComboBox>("Quiet hours start").IsVisible==on && Find<CheckBox>("Play countdown sounds during quiet hours").IsVisible==on);
+            }
+            quiet.IsChecked=originalQuiet;quiet.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            var pause=Find<ComboBox>("Snooze notifications");
+            pause.SelectedIndex=2;
+            check("Selecting a pause changes delivery immediately",app.Settings.NotificationsSnoozedUntil>DateTimeOffset.UtcNow.AddMinutes(29) && !pause.IsVisible && Find<Button>("Resume notifications").IsVisible);
+            Find<Button>("Resume notifications").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            check("Resume restores the duration picker",app.Settings.NotificationsSnoozedUntil==null && pause.IsVisible);
             Diagnostics.NavigateSettings(window,"AI");await Settle();var editor=Field<AssistantProviderSettings>(window,"aiSettings");
             check("UX goal setup offers chat, talk and Hermes with an explicit pipeline",Diagnostics.Descendants(editor).OfType<Button>().Any(b=>b.Content?.ToString()=="Set up voice") && ai.SetupSummary.Contains("AI replies:") && ai.SetupSummary.Contains("Listening:") && ai.SetupSummary.Contains("Speaking:"));
             editor.GetType().GetMethod("SelectSetupSection",Hidden)!.Invoke(editor,new object[]{"Chat"});await Settle();
@@ -79,6 +115,24 @@ internal static class UxCompletionDiagnostics
             editor.OpenVoiceChecks();await Settle();
             Diagnostics.LogicalDescendants(editor).OfType<Expander>().Single(e=>AutomationProperties.GetName(e)=="Speech checks").IsExpanded=true;await Settle();
             check("UX speech checks are explicit and do not start capture on page load",Button(editor,"Test microphone").IsEnabled && Button(editor,"Test transcription").IsEnabled && Button(editor,"Play sample").IsEnabled && !ai.SpeechCheckBusy && !ai.VoiceConnected);
+            var lifetime=Field<System.Threading.CancellationTokenSource>(ai,"lifetime").Token;
+            ai.Conversation.Record("user","Hear this conversation");
+            var context=ai.Conversation.Epoch;
+            var sent=Field<System.Collections.Generic.List<AssistantAttachment>>(ai,"draftFiles");
+            var staged=new AssistantAttachment("test.png","image/png","data:image/png;base64,AQID");
+            sent.Add(staged);
+            ai.SelectVoiceProvider(second.Id);
+            ai.SaveVoiceOptions(new AssistantLocalVoiceOptions());
+            check("Changing voice preferences preserves the text request, chat, and draft",
+                !lifetime.IsCancellationRequested && ai.Conversation.Epoch==context &&
+                ai.Conversation.Messages.Any(message=>message.Text=="Hear this conversation") &&
+                ai.DraftFiles.Contains(staged) && app.Store.Load<AssistantOptions>("assistant").SelectedVoiceProvider==second.Id);
+            sent.Clear();
+            ai.SetVoiceInputEnabled(false);
+            await Settle();
+            check("Disabled voice input locks microphone tests but keeps playback check available",
+                !Button(editor,"Test microphone").IsEnabled && !Button(editor,"Test transcription").IsEnabled && Button(editor,"Play sample").IsEnabled);
+            ai.SetVoiceInputEnabled(true);
             var search=Field<TextBox>(window,"settingsSearch");search.Text="uninstall model";await Settle();var results=Field<StackPanel>(window,"settingsResults");
             check("UX search finds uninstall by intent",results.Children.OfType<Button>().Any());results.Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));await Settle();
             var storage=Diagnostics.Descendants(editor).OfType<Expander>().Single(e=>AutomationProperties.GetName(e)=="Installed speech models");check("UX search opens the nested storage section",storage.IsExpanded && storage.IsVisible);

@@ -10,22 +10,21 @@ public sealed partial class SettingsWindow
     private void VisibilitySettings()
     {
         var s=app.Settings;
-        var edge=new StackPanel();AddSlider(edge,"Tucked edge height",s.TuckEdge,0,12,v=>s.TuckEdge=v," px");edge.Children.Add(UI.Caption("0 hides the dock completely. Use the tuck shortcut or hover the screen edge to reveal it.",11,UI.Muted));
-        page.Children.Add(Section("Automatic tucking",Check("Always tucked",s.AlwaysTucked,v=>s.AlwaysTucked=v),edge,Check("Tuck above maximized apps",s.HideMaximized,v=>s.HideMaximized=v),Check("Tuck above fullscreen apps",s.HideFullscreen,v=>s.HideFullscreen=v),UI.Caption("Leaves a small edge at the top when Chrome or another app fills this display. Move the pointer to that edge to reveal the preview. Manual hide still hides the whole island.",11,UI.Muted)));
-        HideExceptionSettings();
-        VisibilityControls();
-        page.Children.Add(Section("Automatic activity",
-            Check("Preview new tracks & sessions ending soon",s.SmartActivities,v=>s.SmartActivities=v),
-            Check("Automatic browser media previews",s.BrowserMediaPreviews,v=>s.BrowserMediaPreviews=v)));
+        page.Children.Add(PanelCard("Automatic tucking","Auto-hide",
+            LineToggle("Tuck above fullscreen apps","Tuck above fullscreen apps",s.HideFullscreen,v=>s.HideFullscreen=v),
+            LineToggle("Tuck above maximized apps","Tuck above maximized apps",s.HideMaximized,v=>s.HideMaximized=v),
+            PanelDisclosure("Tucked edge","Visible strip at the edge",PanelRows(
+                PanelSlider("Tucked edge height","Edge height",s.TuckEdge,0,12,v=>s.TuckEdge=v,"px"),
+                LineToggle("Always tucked","Always tucked",s.AlwaysTucked,v=>s.AlwaysTucked=v),
+                UI.Caption("0 hides the dock completely. Use the tuck shortcut or hover the screen edge to reveal it.",11,UI.Muted)),
+                ()=>s.TuckEdge.ToString("0")+" "+Localization.Text("px"))));
+        page.Children.Add(PanelCard("Automatic activity","Visibility options",
+            HideExceptionSettings(),VisibilityControls(),
+            PanelDisclosure("Automatic activity","Automatic previews",PanelRows(
+                LineToggle("Preview new tracks & sessions ending soon","Preview new tracks & sessions ending soon",s.SmartActivities,v=>s.SmartActivities=v),
+                LineToggle("Automatic browser media previews","Automatic browser media previews",s.BrowserMediaPreviews,v=>s.BrowserMediaPreviews=v)))));
     }
-    private void InteractionFeatureControls()
-    {
-        var s=app.Settings;
-        page.Children.Add(Section("Detachable previews",
-            Check("Show Detach button",s.DetachablePreviews,v=>s.DetachablePreviews=v)));
-        page.Children.Add(Section("Drag to Island",Check("Reveal shelf when dragging files",s.DropReveal,v=>s.DropReveal=v),UI.Caption("Drag files onto the island or its tucked edge. Drop to stage references; select multiple shelf items to drag them out together. Manual hiding stays hidden.",11,UI.Muted)));
-        page.Children.Add(Section("Closed cover gestures",Check("Control playback from album cover",s.CoverGestures,v=>s.CoverGestures=v),UI.Caption("In Music & sound, choose album artwork for the closed dock. Click the cover to play or pause; hold to choose a media app.",11,UI.Muted)));
-    }
+
     private FrameworkElement FeaturePreview(string kind)
     {
         var panel=new StackPanel();

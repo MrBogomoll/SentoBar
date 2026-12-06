@@ -41,9 +41,10 @@ internal sealed class InternalNotifications
     internal int Count=>queue.Count;
     internal bool CurrentDisplayed=>queue.Count>0 && queue[0].Displayed;
     internal InternalNotice? Current=>queue.FirstOrDefault().Notice;
-    internal void MarkDisplayed()
+    internal void MarkDisplayed(DateTimeOffset? now=null)
     {
-        if(queue.Count==0)return;queue[0]=(queue[0].Notice,queue[0].At,true);
+        if(queue.Count==0 || queue[0].Displayed)return;
+        queue[0]=(queue[0].Notice,now??DateTimeOffset.UtcNow,true);
         foreach(var entry in history.Where(e=>ReferenceEquals(e.Notice,queue[0].Notice) || e.Notice==queue[0].Notice))entry.Read=true;
     }
     internal event Action? Changed;
@@ -81,8 +82,13 @@ internal sealed class InternalNotifications
         Publish();
     }
     internal void Tick(DateTimeOffset now,bool busy,double seconds=12)
-    {if(busy){if(queue.Count>0)queue[0]=(queue[0].Notice,now,queue[0].Displayed);return;}if(queue.Count>0 && now-queue[0].At>TimeSpan.FromSeconds(seconds)){queue.RemoveAt(0);Publish();}}
-    // The next alert gets its full lifetime from the moment it reaches the front, not from arrival.
-    internal void Dismiss(){if(queue.Count>0){queue.RemoveAt(0);if(queue.Count>0)queue[0]=(queue[0].Notice,DateTimeOffset.UtcNow,queue[0].Displayed);Publish();}}
+    {
+        if(!CurrentDisplayed)return;
+        var current=queue[0];
+        if(busy)queue[0]=(current.Notice,now,true);
+        else if(now-current.At>=TimeSpan.FromSeconds(NotificationPolicy.DisplaySeconds(seconds)))Dismiss();
+    }
+    // A queued alert starts its own lifetime when MarkDisplayed is called for it.
+    internal void Dismiss(){if(queue.Count>0){queue.RemoveAt(0);Publish();}}
     internal void Clear(){queue.Clear();Publish();}
 }

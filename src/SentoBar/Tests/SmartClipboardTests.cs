@@ -54,7 +54,8 @@ public static class SmartClipboardTests
                 {
                     Assert(!service.ClipboardEnabled && service.Clips.Single().Kind=="text" && service.Clips[0].Text=="#abc");
                     var stale=service.Clips[0];int changes=0;service.Changed+=()=>changes++;service.SetClipboardEnabled(false);
-                    Assert(service.Clips.Count==0 && changes>0 && !service.TryCopyClip(stale) && service.LoadClipImage(stale)==null && !service.IngestText("ignored"));
+                    Assert(service.Clips.Count==1 && changes>0 && !service.TryCopyClip(stale) && service.LoadClipImage(stale)==null && !service.IngestText("ignored"));
+                    Assert(service.ClearClips() && service.Clips.Count==0);
                 }
             }
             finally {Directory.Delete(root,true);}

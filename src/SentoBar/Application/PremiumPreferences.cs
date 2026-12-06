@@ -29,7 +29,7 @@ public sealed partial class Settings
     {
         AmbientStrength=double.IsFinite(AmbientStrength)?Math.Clamp(AmbientStrength,0,1):.5;
         AmbientSpread=double.IsFinite(AmbientSpread)?Math.Clamp(AmbientSpread,.25,2.5):.75;
-        NotificationSeconds=double.IsFinite(NotificationSeconds)?Math.Clamp(NotificationSeconds,4,30):12;
+        NotificationSeconds=NotificationPolicy.DisplaySeconds(NotificationSeconds);
         QuietStart=Math.Clamp(QuietStart,0,23);QuietEnd=Math.Clamp(QuietEnd,0,23);
         if(AmbientMotion is not ("Still" or "Breathe" or "Drift"))AmbientMotion="Drift";
         if(AmbientScope is not ("All widgets" or "Music only" or "Selected widgets"))AmbientScope="All widgets";
@@ -50,6 +50,7 @@ internal static class PremiumPreferences
 
 internal static class NotificationPolicy
 {
+    internal static double DisplaySeconds(double seconds)=>double.IsFinite(seconds)?Math.Clamp(seconds,4,30):12;
     internal static bool Quiet(Settings s,DateTimeOffset now)
     {
         if(s.NotificationsSnoozedUntil is {} until && until>now)return true;

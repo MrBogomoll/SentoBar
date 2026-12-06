@@ -134,7 +134,7 @@ internal sealed class SettingsScene : FrameworkElement
                     }
                 }FormattedNote(Localization.Format("{0} available pages · first {1} shown in this example",available.Length,enabled.Length));break;
             case "Clipboard history":
-                Caption("Text",22,20,12,true);Caption("Copied thought",22,42,11,false,muted);Caption("Link",158,20,12,true);Text("example.com",158,42,11,false,muted);Box(296,18,40,40);dc.DrawEllipse(muted,null,new Point(324,28),3,3);Line(301,50,312,35);Line(312,35,331,52);Caption("Image",346,30,11);Toggle(22,74,s.ClipboardHistory);Caption(s.ClipboardHistory?"History enabled":"History off",64,74,11);Note("Example items · turning history off deletes saved items");break;
+                Caption("Text",22,20,12,true);Caption("Copied thought",22,42,11,false,muted);Caption("Link",158,20,12,true);Text("example.com",158,42,11,false,muted);Box(296,18,40,40);dc.DrawEllipse(muted,null,new Point(324,28),3,3);Line(301,50,312,35);Line(312,35,331,52);Caption("Image",346,30,11);Toggle(22,74,s.ClipboardHistory);Caption(s.ClipboardHistory?"History enabled":"History off",64,74,11);Note("Example items · turning recording off keeps history");break;
             case "Stopwatch":
                 Caption("Stopwatch",28,13,12,true);Caption("00:00",28,33,28,true);Keys("Start",205,29,78);Keys("Reset",292,29,78);Note("Start → Pause → Resume · Reset clears elapsed time");break;
             case "Focus sessions":

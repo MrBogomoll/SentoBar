@@ -37,6 +37,7 @@ internal sealed class AssistantOptions
     public bool WidgetNavigation {get;set;}=true;
     // Live voice barge-in. Off by default: the microphone pauses while Sento speaks (safe with speakers).
     public bool VoiceBargeIn {get;set;}
+    public bool VoiceInputEnabled {get;set;}=true;
     public bool Enabled {get;set;}=true;
     public bool IslandCharacter {get;set;}=true;
     public string SelectedProvider {get;set;}="";
@@ -89,6 +90,8 @@ internal sealed record AssistantAttachment(string Name,string Mime,string Source
 }
 internal sealed record AssistantMessage(string Role,string Text,string? ImageDataUrl=null,IReadOnlyList<AssistantCall>? Calls=null,string? CallId=null,IReadOnlyList<JsonElement>? ProtocolItems=null,IReadOnlyList<AssistantAttachment>? Attachments=null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MissingArchivedImage {get;init;}
     internal string? UiNoticePrefix {get;init;}
     internal string DisplayText=>UiNoticePrefix is string prefix && Text.StartsWith(prefix,StringComparison.Ordinal)?Localization.Text(prefix)+Text[prefix.Length..]:Text;
 }

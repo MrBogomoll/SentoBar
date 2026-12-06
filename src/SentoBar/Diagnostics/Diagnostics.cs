@@ -47,7 +47,7 @@ internal static class Diagnostics
 
         {if(e.StagingItem.Input is System.Windows.Input.MouseEventArgs or System.Windows.Input.KeyEventArgs or System.Windows.Input.TextCompositionEventArgs)e.Cancel();}
 
-        System.Windows.Input.InputManager.Current.PreProcessInput+=IsolateInput;
+        if (!TranslatorKeyboardChecks.Enabled) System.Windows.Input.InputManager.Current.PreProcessInput+=IsolateInput;
 
         void Check(string name,bool result) {string line=(result?"PASS  ":"FAIL  ")+name;report.Add(line);File.AppendAllText(Path.Combine(directory,"checks-progress.txt"),line+Environment.NewLine);if(!result)failures++;}
 
@@ -123,7 +123,13 @@ internal static class Diagnostics
             // Keep real endpoint limiters from injecting unrelated feedback into fixtures.
             if(Environment.GetCommandLineArgs().Contains("--isolated-diagnostics"))overlay.IsolateDiagnosticFeedback();
             if(Environment.GetCommandLineArgs().Contains("--settings-persistence-reload")){SettingsPersistenceDiagnostics.CheckReload(app,Check);return;}
+            if(Environment.GetCommandLineArgs().Contains("--profile-sync-only")){await ProfileSyncDiagnostics.Run(app,overlay,directory,Check);return;}
+            if(Environment.GetCommandLineArgs().Contains("--translator-ui-only")){await TranslatorDiagnostics.Run(app,overlay,Check,CaptureContour,Capture);return;}
+            if(Environment.GetCommandLineArgs().Contains("--settings-preview-anchor-only")){await SettingsPreviewAnchorDiagnostics.Run(app,Check,Capture);return;}
+
             if(Environment.GetCommandLineArgs().Contains("--settings-persistence-only")){await SettingsPersistenceDiagnostics.Run(app,Check);return;}
+            if(Environment.GetCommandLineArgs().Contains("--monitor-selection-only")){await MonitorSelectionDiagnostics.Run(app,overlay,Check);return;}
+
             if(Environment.GetCommandLineArgs().Contains("--system-display-only")){await SystemDisplayDiagnostics.Run(app,overlay,Check,CaptureContour);return;}
             if(Environment.GetCommandLineArgs().Contains("--system-display-live-only")){await SystemDisplayDiagnostics.RunLive(app,overlay,Check);return;}
             if(Environment.GetCommandLineArgs().Contains("--settings-themes-only")){await SettingsThemeDiagnostics.Run(app,overlay,directory,Check);return;}
@@ -553,7 +559,7 @@ internal static class Diagnostics
 
             Check("Scrollable tools show a scrollbar",chrome!=null && outerScroll.ScrollableHeight>0 && chrome.IsVisible && chrome.Opacity>0 && Descendants(outerScroll).OfType<ScrollContentPresenter>().First().ActualWidth<=outerScroll.ActualWidth+.5);
 
-            overlay.ShowTools("clips",false);await Task.Delay(150);Check("Clipboard remains opt-in with an explicit enable action",!app.Productivity.ClipboardEnabled && Descendants(overlay).OfType<Button>().Any(b=>b.Content?.ToString()=="Enable history"));CaptureContour("tools-clips");
+            overlay.ShowTools("clips",false);await Task.Delay(150);Check("Clipboard remains opt-in with an explicit enable action",!app.Productivity.ClipboardEnabled && Descendants(overlay).OfType<Button>().Any(b=>UI.Identity(b)=="Enable clipboard recording"));CaptureContour("tools-clips");
 
             Check("Switching tools returns the outer viewport to the top",outerScroll.VerticalOffset==0);
 
@@ -599,7 +605,7 @@ internal static class Diagnostics
 
             }
 
-            finally{app.Productivity.Changed-=CountProductivityChange;app.Productivity.SetClipboardEnabled(false);}
+            finally{app.Productivity.Changed-=CountProductivityChange;app.Productivity.SetClipboardEnabled(false);app.Productivity.ClearClips();}
 
             Check("Refresh regressions leave clipboard history off and fixtures cleared",!app.Settings.ClipboardHistory && !app.Productivity.ClipboardEnabled && app.Productivity.Clips.Count==0 && app.Store.Load<ProductivityData>("productivity").Clips.Count==0);
 
@@ -826,9 +832,9 @@ internal static class Diagnostics
             // Navigation rebuilds category content; use the currently mounted row for the native drop.
             NavigateSettings(settings,"Content");await Task.Delay(100);settings.UpdateLayout();
             mainWidgets=LogicalDescendants(settings).OfType<Border>().Single(b=>b.Tag as string=="Enabled widgets & order");
-            var movingWidget=app.Settings.Widgets[^1];var firstWidget=app.Settings.Widgets[0];var grip=Descendants(mainWidgets).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Drag to reorder "+firstWidget.Id);var card=(Border)((DockPanel)grip.Parent).Parent;
+            var movingWidget=app.Settings.Widgets[^1];var firstWidget=app.Settings.Widgets[0];var grip=Descendants(mainWidgets).OfType<Button>().Single(b=>AutomationProperties.GetName(b)==Localization.Format("Drag to reorder {0}",Localization.Text(Settings.Names[firstWidget.Id])));var card=(Border)((DockPanel)grip.Parent).Parent;
 
-            grip.BringIntoView();settings.UpdateLayout();var data=new DataObject("SentoBar.Order.widgets",movingWidget);
+            grip.BringIntoView();settings.UpdateLayout();var data=new DataObject("SentoBar.Order.widgets",movingWidget.Id);
 
             var drop=(DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs),System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic,null,new object[]{data,DragDropKeyStates.None,DragDropEffects.Move,card,card.TranslatePoint(new Point(2,2),(UIElement)PresentationSource.FromVisual(card).RootVisual)},null)!;int reorderedIndex=drop.GetPosition(card).Y>card.ActualHeight/2?1:0;drop.RoutedEvent=DragDrop.DropEvent;card.RaiseEvent(drop);await Task.Delay(500);
 

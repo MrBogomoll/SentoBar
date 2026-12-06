@@ -1,24 +1,79 @@
 using System;
+using System.Windows;
 using System.Windows.Controls;
+
 namespace SentoBar;
+
 public sealed partial class SettingsWindow
 {
     private void NotificationSettings()
     {
-        var s=app.Settings;CompletionSoundSettings();
-        var delivery=new ComboBox{ItemsSource=new[]{"Notch","Windows","Both","Off"},SelectedItem=s.NotificationDelivery};UI.LocalizedName(delivery,"Notification delivery");delivery.SelectionChanged+=(_,_)=>{s.NotificationDelivery=delivery.SelectedItem?.ToString()??"Notch";Save();};
-        page.Children.Add(Section("Notifications",
-            delivery,
-            Check("Timer finished",s.NotifyTimer,v=>s.NotifyTimer=v),Check("Focus finished",s.NotifyFocus,v=>s.NotifyFocus=v),Check("Downloads ready",s.NotifyDownloads,v=>s.NotifyDownloads=v),Check("Update available",s.NotifyUpdates,v=>s.NotifyUpdates=v),Check("Important app failures",s.NotifyFailures,v=>s.NotifyFailures=v),
-            UI.Caption("Notch shows a compact indicator. Hover or click for details. Manually hidden islands use Windows instead. Volume and brightness take priority; panels and editors stay undisturbed. The notification center keeps this session's last 50 alerts; nothing is saved to disk.",11,UI.Muted),
-            UI.Row(UI.CaptionButton("Send test notification",app.SendTestNotification,true),UI.CaptionButton("Open notification center",app.OpenNotifications)),UI.Caption("Open it from the bell in the island panel, the tray menu, or Ctrl+K → Notifications. Windows delivery follows your Windows notification preferences.",11,UI.Muted)));
-        ExternalNotificationSettings();
+        var s=app.Settings;
         NotificationPresentationSettings();
-        var folder=UI.Text(s.DownloadsFolder.Length==0?Localization.Text("Windows Downloads known folder (including relocated folders)"):s.DownloadsFolder,11,UI.Muted);
-        page.Children.Add(Section("Downloads",Check("Infer completed arrivals in a download folder",s.DownloadsEnabled,v=>s.DownloadsEnabled=v),folder,
-            UI.CaptionButton("Choose folder…",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Localization.Text("Monitor folder arrivals")};if(dialog.ShowDialog(this)==true){s.DownloadsFolder=dialog.FolderName;folder.Text=dialog.FolderName;Save();}}),
-            UI.CaptionButton("Use Windows Downloads",()=>{s.DownloadsFolder="";folder.Text=Localization.Text("Windows Downloads known folder");Save();}),
-            UI.Caption("Off by default. Watches this folder only, never subfolders. Existing files are ignored. A final name, readable file and stable size for two seconds suggest an arrival; this cannot always prove a browser finished downloading. Originals stay in place. Drag a burst of files together, Show in folder, or Add to shelf (40-item limit).",11,UI.Muted),
-            UI.Caption("Monitoring stops when disabled. If a folder disconnects or becomes inaccessible, toggle monitoring off and on to restart. Folder paths are excluded from layout exports.",11,UI.Muted)));
+        var actions=new WrapPanel();
+        actions.Children.Add(UI.CaptionButton("Send test notification",app.SendTestNotification));
+        actions.Children.Add(UI.CaptionButton("Open notification center",app.OpenNotifications));
+        var events=PanelDisclosure("Notifications","SentoBar events",PanelRows(
+            LineToggle("Timer finished","Timer finished",s.NotifyTimer,v=>s.NotifyTimer=v),
+            LineToggle("Focus finished","Focus finished",s.NotifyFocus,v=>s.NotifyFocus=v),
+            LineToggle("Update available","Update available",s.NotifyUpdates,v=>s.NotifyUpdates=v),
+            LineToggle("Important app failures","Important app failures",s.NotifyFailures,v=>s.NotifyFailures=v),
+            actions));
+        page.Children.Add(PanelCard("Notification sources","Notification sources",events,
+            DownloadNotificationOptions(),ExternalNotificationSettings()));
+        CompletionSoundSettings();
+    }
+
+    private Expander DownloadNotificationOptions()
+    {
+        var s=app.Settings;
+        var source=new ComboBox{ItemsSource=new[]{"Windows Downloads","Custom folder"},SelectedIndex=s.DownloadsFolder.Length==0?0:1};
+        UI.LocalizedName(source,"Download folder");
+        var path=UI.Text(s.DownloadsFolder,11,UI.Muted);
+        var custom=PanelRows(path);
+        custom.Children.Add(UI.Row(UI.CaptionButton("Choose folder…",()=>ChooseFolder())));
+        custom.Visibility=ShowWhen(s.DownloadsFolder.Length>0);
+        var options=PanelRows(SettingRow(UI.Caption("Folder",12),source,190),custom,
+            LineToggle("Downloads ready","Notify about new files",s.NotifyDownloads,v=>s.NotifyDownloads=v));
+        options.Visibility=ShowWhen(s.DownloadsEnabled);
+
+        bool ChooseFolder()
+        {
+            var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Localization.Text("Monitor folder arrivals")};
+            if(dialog.ShowDialog(this)!=true)return false;
+            s.DownloadsFolder=dialog.FolderName;
+            path.Text=dialog.FolderName;
+            custom.Visibility=Visibility.Visible;
+            Save();
+            return true;
+        }
+
+        bool restoring=false;
+        source.SelectionChanged+=(_,_)=>{
+            if(restoring)return;
+            if(source.SelectedIndex==1)
+            {
+                if(!ChooseFolder())
+                {
+                    restoring=true;
+                    try{source.SelectedIndex=s.DownloadsFolder.Length==0?0:1;}finally{restoring=false;}
+                }
+            }
+            else if(source.SelectedIndex==0)
+            {
+                s.DownloadsFolder="";
+                path.Text="";
+                custom.Visibility=Visibility.Collapsed;
+                Save();
+            }
+        };
+        var watch=LineToggle("Infer completed arrivals in a download folder","Watch folder",s.DownloadsEnabled,value=>{
+            s.DownloadsEnabled=value;
+            options.Visibility=ShowWhen(value);
+        });
+        var help=new Expander{Header=Localization.Text("Which files are included?"),
+            Content=UI.Caption("New readable files in this folder are detected once their size is stable for two seconds. Existing files and subfolders are skipped.",12,UI.Muted)};
+        return PanelDisclosure("Downloads","Downloads",PanelRows(watch,options,help),()=>
+            !s.DownloadsEnabled?Localization.Text("Off"):Localization.Text(s.DownloadsFolder.Length==0?"Windows Downloads":"Custom folder"));
     }
 }

@@ -63,7 +63,8 @@ internal sealed partial class LyricsService
             string[] source=original.Lines.Select(l=>l.Text).Concat(new[]{original.Plain}).ToArray();
             string[] converted=await LyricsRomaji.Convert(source,operation.Token);
             if(disposed || operation.IsCancellationRequested || revision!=textRevision)return;
-            var lines=original.Lines.Select((l,i)=>new LyricLine(l.At,converted[i])).ToArray();
+            // Converted spellings can move text offsets. Keep timings for the lines whose text stayed the same.
+            var lines=original.Lines.Select((line,i)=>line.Text==converted[i]?line:new LyricLine(line.At,converted[i])).ToArray();
             var result=new LyricResult(lines,Localization.Text("Romaji · ")+original.Status,converted[^1]);
             if(romanized.Count>=4)romanized.Remove(romanized.Keys.First());romanized[original]=result;Result=result;Changed?.Invoke();
         }

@@ -6,7 +6,7 @@ using Forms=System.Windows.Forms;
 
 namespace SentoBar;
 
-internal static class Native
+internal static partial class Native
 {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left,Top,Right,Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct Point { public int X,Y; }
@@ -68,10 +68,14 @@ internal static class Native
     {long now=Environment.TickCount64;if(pointerStamp==long.MinValue || now-pointerStamp>=50){pointerValid=GetCursorPos(out cachedPointer);pointerStamp=now;}point=cachedPointer;return pointerValid;}
     public static Forms.Screen ChooseScreen(Settings settings)
     {
-        var screens=Forms.Screen.AllScreens;string primary=(Forms.Screen.PrimaryScreen??screens[0]).DeviceName;
-        string target=MonitorFollowPolicy.Target(System.Array.ConvertAll(screens,s=>s.DeviceName),primary,settings.DisplayMode,settings.Monitor,FollowMonitor);
-        foreach(var s in Forms.Screen.AllScreens) if(s.DeviceName==target) return s;
-        return Forms.Screen.PrimaryScreen ?? Forms.Screen.AllScreens[0];
+        var screens=Displays;
+        if(settings.DisplayMode=="Selected" && SelectedDisplay(settings) is { } selected)
+            return selected.Screen;
+        var primary=Array.Find(screens,display=>display.Screen.Primary)?.Screen??Forms.Screen.PrimaryScreen??screens[0].Screen;
+        if(settings.DisplayMode!="Follow")return primary;
+        string target=MonitorFollowPolicy.Target(Array.ConvertAll(screens,display=>display.Screen.DeviceName),
+            primary.DeviceName,settings.DisplayMode,settings.Monitor,FollowMonitor);
+        return Array.Find(screens,display=>display.Screen.DeviceName==target)?.Screen??primary;
     }
     // Windows can briefly return an empty work area during a display change.
     internal static System.Drawing.Rectangle PanelWorkArea(Forms.Screen screen)

@@ -12,6 +12,7 @@ internal sealed class PanelBackdropRenderer
 {
     private const string Picture="panel-background.png";
     private const int ImageEdge=1000;
+    internal const int MaximumStoredPictureBytes=5*1024*1024;
     private (string Path,long Stamp)? decodedKey;
     private BitmapSource? decoded,blurred;
     private double blurRadius=-1;
@@ -23,17 +24,59 @@ internal sealed class PanelBackdropRenderer
     internal static void ImportPicture(string directory,string path)
     {
         using var input=File.OpenRead(path);
+        ImportPicture(directory,input);
+    }
+
+    internal static void ImportPicture(string directory,Stream input)
+    {
         var image=Decode(input);
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var encoded=new MemoryStream();
+        encoder.Save(encoded);
+        WriteStoredPicture(directory,encoded.ToArray());
+    }
+
+    internal static byte[]? ReadStoredPicture(string directory)
+    {
+        try
+        {
+            using var file=File.OpenRead(Path.Combine(directory,Picture));
+            if(file.Length>MaximumStoredPictureBytes)throw new InvalidDataException(Localization.Text("The background picture is too large."));
+            var data=new byte[(int)file.Length];
+            file.ReadExactly(data);
+            return data;
+        }
+        catch(FileNotFoundException){return null;}
+        catch(DirectoryNotFoundException){return null;}
+    }
+
+    internal static void WriteStoredPicture(string directory,byte[]? picture)
+    {
+        string path=Path.Combine(directory,Picture);
+        if(picture==null)
+        {
+            if(HasPicture(directory))File.Delete(path);
+            return;
+        }
+        if(picture.Length>MaximumStoredPictureBytes)throw new InvalidDataException(Localization.Text("The background picture is too large."));
         Directory.CreateDirectory(directory);
         string temporary=Path.Combine(directory,"panel-"+Guid.NewGuid().ToString("N")+".tmp");
         try
         {
-            var encoder=new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            using(var output=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))encoder.Save(output);
-            File.Move(temporary,Path.Combine(directory,Picture),true);
+            using(var output=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))output.Write(picture);
+            File.Move(temporary,path,true);
         }
         finally{if(File.Exists(temporary))File.Delete(temporary);}
+    }
+
+    internal void InvalidatePicture()
+    {
+        paintKey=null;
+        decodedKey=null;
+        decoded=blurred=null;
+        paint=null;
+        blurRadius=-1;
     }
 
     private static BitmapSource Decode(Stream input)

@@ -71,6 +71,24 @@ internal static class LyricsAutomaticTests
             Assert(service.Result.Lines.Length==0 &&
                 service.Result.Status==Localization.Text("No matching synced lyrics. Try another source or LRC."));
         }).GetAwaiter().GetResult());
+        test("Karaoke automatic prefers word timing and preserves local imports on mode change",()=>Task.Run(async()=>
+        {
+            var fake=new Fake((request,token)=>Task.FromResult(Json(request.RequestUri!.Host switch
+            {
+                "lrclib.net"=>Hits("Song","Artist"),
+                "lyrics-api.boidu.dev"=>"{\"ttml\":\"<tt><p begin='1s'><span begin='1s' end='2s'>First</span> <span begin='3s' end='4s'>word</span></p></tt>\"}",
+                _=>"{\"results\":[]}"
+            })));
+            using var service=new LyricsService(fake,new AssistantMemoryKeys());
+            await service.Load("Song","Artist",180,true,true);
+            Assert(service.Result.Lines.Single().Parts==null);
+            await service.Load("Song","Artist",180,true,true,preferWordTiming:true);
+            Assert(service.Result.Lines.Single().Parts is {Length:2});
+            service.Import("Song","Artist",180,"[00:01]Imported");
+            int calls=fake.Requests.Count;
+            await service.Load("Song","Artist",180,true,true,preferWordTiming:true);
+            Assert(service.Result.Lines.Single().Text=="Imported" && fake.Requests.Count==calls);
+        }).GetAwaiter().GetResult());
         test("Browser lyric queries remove presentation labels but preserve real song versions",()=>
         {
             var query=LyricsMetadata.Queries("Artist - Song [Official Music Video] (Lyrics)","Artist - Topic")[0];Assert(query==new LyricsQuery("Song","Artist"));
